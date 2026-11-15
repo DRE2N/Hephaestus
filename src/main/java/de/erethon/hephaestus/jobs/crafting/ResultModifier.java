@@ -36,7 +36,7 @@ public class ResultModifier {
      * @return the modified recipe result
      */
     public RecipeResult calculateResult(int tier) {
-        TierModifier modifier = tierModifiers.getOrDefault(tier, new TierModifier(0, HRarity.COMMON, null));
+        TierModifier modifier = selectModifier(tier);
 
         // Use tier-specific itemId and amount if provided, otherwise use base values
         String resultItemId = modifier.getItemId() != null ? modifier.getItemId() : baseItemId;
@@ -49,6 +49,19 @@ public class ResultModifier {
                 modifier.getRarity(),
                 modifier.getSocketPattern()
         );
+    }
+
+    private TierModifier selectModifier(int tier) {
+        TierModifier exact = tierModifiers.get(tier);
+        if (exact != null) {
+            return exact;
+        }
+        return tierModifiers.entrySet().stream()
+                .filter(entry -> entry.getKey() <= tier)
+                .max(Map.Entry.comparingByKey())
+                .or(() -> tierModifiers.entrySet().stream().min(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getValue)
+                .orElseGet(() -> new TierModifier(0, HRarity.COMMON, null));
     }
 
     public void serialize(ConfigurationSection section) {
@@ -142,8 +155,19 @@ public class ResultModifier {
                     section.getInt("amount", 0),
                     section.getInt("itemLevel"),
                     HRarity.valueOf(section.getString("rarity", "COMMON")),
-                    section.getString("socketPattern", null)
+                    readSocketPattern(section)
             );
+        }
+
+        private static String readSocketPattern(ConfigurationSection section) {
+            String socketPattern = section.getString("socketPattern", null);
+            if (socketPattern != null) {
+                return socketPattern;
+            }
+            if (section.isList("sockets")) {
+                return String.join(" ", section.getStringList("sockets"));
+            }
+            return section.getString("sockets", null);
         }
     }
 }

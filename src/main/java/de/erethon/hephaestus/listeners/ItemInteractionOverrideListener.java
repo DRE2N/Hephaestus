@@ -6,7 +6,6 @@ import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HItemUtil;
 import de.erethon.hephaestus.items.interactions.ItemInteractionSettings;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
@@ -94,7 +93,7 @@ public class ItemInteractionOverrideListener implements Listener {
             return;
         }
         event.setResult(repairResult.result());
-        event.getInventory().setRepairCost(repairResult.cost());
+        event.getInventory().setRepairCost(0);
     }
 
     @EventHandler
@@ -114,10 +113,6 @@ public class ItemInteractionOverrideListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (player.getGameMode() != GameMode.CREATIVE && player.getLevel() < repairResult.cost()) {
-            event.setCancelled(true);
-            return;
-        }
         event.setCancelled(true);
         event.setCurrentItem(null);
         anvil.setFirstItem(null);
@@ -132,9 +127,6 @@ public class ItemInteractionOverrideListener implements Listener {
             } else {
                 anvil.setSecondItem(null);
             }
-        }
-        if (player.getGameMode() != GameMode.CREATIVE) {
-            player.setLevel(player.getLevel() - repairResult.cost());
         }
         player.setItemOnCursor(repairResult.result());
     }

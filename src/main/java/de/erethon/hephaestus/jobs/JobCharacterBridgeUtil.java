@@ -5,6 +5,8 @@ import de.erethon.hecate.data.DatabaseManager;
 import de.erethon.hecate.data.HCharacter;
 import de.erethon.hecate.progression.LevelUtil;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.integration.qxl.HephaestusQXLIntegration;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.util.concurrent.CompletableFuture;
@@ -56,7 +58,8 @@ public class JobCharacterBridgeUtil {
             return CompletableFuture.completedFuture(false);
         }
 
-        return jobManager.setCharacterJob(character.getCharacterID(), jobId);
+        return jobManager.setCharacterJob(character.getCharacterID(), jobId)
+                .thenCompose(success -> updateQuestsXLJobCache(player, success ? jobId : null, success));
     }
 
     public static CompletableFuture<Boolean> removeCharacterJob(Player player) {
@@ -70,7 +73,8 @@ public class JobCharacterBridgeUtil {
             return CompletableFuture.completedFuture(false);
         }
 
-        return jobManager.removeCharacterJob(character.getCharacterID());
+        return jobManager.removeCharacterJob(character.getCharacterID())
+                .thenCompose(success -> updateQuestsXLJobCache(player, null, success));
     }
 
     public static CompletableFuture<CharacterJob> getCharacterJobRecord(Player player) {
@@ -89,5 +93,21 @@ public class JobCharacterBridgeUtil {
 
     private static JobManager getJobManager() {
         return Hephaestus.INSTANCE.getJobManager();
+    }
+
+    private static CompletableFuture<Boolean> updateQuestsXLJobCache(Player player, String jobId, boolean success) {
+        if (!success || !Bukkit.getPluginManager().isPluginEnabled("QuestsXL")) {
+            return CompletableFuture.completedFuture(success);
+        }
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        Bukkit.getScheduler().runTask(Hephaestus.INSTANCE, () -> {
+            try {
+                HephaestusQXLIntegration.updateCurrentJob(player, jobId);
+                result.complete(true);
+            } catch (Throwable throwable) {
+                result.completeExceptionally(throwable);
+            }
+        });
+        return result;
     }
 }

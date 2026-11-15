@@ -180,8 +180,7 @@ public class HItem {
         HItemStack hStack = new HItemStack(this); // visuals now auto-init
         int level = 0;
         if (levelWeights != null && !levelWeights.isEmpty()) {
-            Object levelObj = HRandom.selectWeightedRandomValue(levelWeights, minLevel, maxLevel);
-            level = levelObj instanceof Number ? ((Number) levelObj).intValue() : 0;
+            level = selectRandomLevel(levelWeights, minLevel, maxLevel);
             hStack.setItemLevel(level);
         }
         // Find rarity weights for this level or nearest lower level
@@ -285,6 +284,19 @@ public class HItem {
         hStack.getVanillaStack().setCount(amount);
         hStack.updateVisuals();
         return hStack;
+    }
+
+    static int selectRandomLevel(Map<Integer, Integer> weights, int minLevel, int maxLevel) {
+        if (minLevel > maxLevel) {
+            throw new IllegalArgumentException("Minimum item level cannot exceed maximum item level");
+        }
+        // Callers use equal bounds when the source already owns a concrete level (for example an
+        // Aether mob drop). That exact level remains authoritative even when the item's weight table
+        // only defines milestone levels; rarity, sockets and attributes can use their lower fallback.
+        if (minLevel == maxLevel) {
+            return minLevel;
+        }
+        return HRandom.selectWeightedRandomValue(weights, minLevel, maxLevel);
     }
 
     /**
@@ -519,13 +531,9 @@ public class HItem {
         if (patch == null || patch == DataComponentPatch.EMPTY) {
             return null;
         }
-        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
-            if (entry.getKey() == DataComponents.ITEM_MODEL && entry.getValue().isPresent()) {
-                Object value = entry.getValue().get();
-                if (value instanceof Identifier identifier) {
-                    return identifier;
-                }
-            }
+        Object value = patch.map.get(DataComponents.ITEM_MODEL);
+        if (value instanceof Identifier identifier) {
+            return identifier;
         }
         return null;
     }
@@ -895,7 +903,7 @@ public class HItem {
         JsonObject element = JsonParser.parseString(string).getAsJsonObject();
         int dataVersion = element.get("DataVersion").getAsInt();
         int currentVersion = SharedConstants.getCurrentVersion().dataVersion().version();
-        element = (JsonObject) MinecraftServer.getServer().fixerUpper.update(References.DATA_COMPONENTS, new Dynamic(JsonOps.INSTANCE, element), dataVersion, currentVersion).getValue();
+        element = (JsonObject) MinecraftServer.getServer().getFixerUpper().update(References.DATA_COMPONENTS, new Dynamic(JsonOps.INSTANCE, element), dataVersion, currentVersion).getValue();
         RegistryOps<JsonElement> ops = CraftRegistry.getMinecraftRegistry().createSerializationContext(JsonOps.INSTANCE);
         element.remove("DataVersion"); // This is not a component, so we can't deserialize it
         return DataComponentPatch.CODEC.decode(ops, element).getOrThrow().getFirst();
@@ -905,7 +913,7 @@ public class HItem {
         if (original == null || original == DataComponentPatch.EMPTY) {
             return original;
         }
-        boolean hasCustom = original.entrySet().stream().anyMatch(e -> e.getKey() == DataComponents.CUSTOM_DATA);
+        boolean hasCustom = original.map.containsKey(DataComponents.CUSTOM_DATA);
         if (!hasCustom) {
             return original;
         }

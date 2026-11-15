@@ -210,12 +210,12 @@ public class HItemLibrary {
         if (original == null || original == DataComponentPatch.EMPTY) {
             return original;
         }
-        boolean hasCustom = original.entrySet().stream().anyMatch(e -> e.getKey() == DataComponents.CUSTOM_DATA);
+        boolean hasCustom = original.map.containsKey(DataComponents.CUSTOM_DATA);
         if (!hasCustom) {
             return original;
         }
         DataComponentPatch sanitized = original.forget(type -> type == DataComponents.CUSTOM_DATA);
-        Hephaestus.INSTANCE.getLogger().fine("Removed CUSTOM_DATA from registered patch (size=" + original.entrySet().size() + ")");
+        Hephaestus.INSTANCE.getLogger().fine("Removed CUSTOM_DATA from registered patch (size=" + original.size() + ")");
         return sanitized;
     }
 }

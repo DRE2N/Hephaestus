@@ -15,7 +15,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.translation.TranslationRegistry;
+import net.kyori.adventure.translation.TranslationStore;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,6 +35,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.text.MessageFormat;
 import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
@@ -95,7 +96,7 @@ public class HItemStack {
         if (!item.isVanilla()) {
             updateVisuals();
         }
-        return org.bukkit.craftbukkit.inventory.CraftItemStack.asCraftMirror(stack);
+        return org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitMirror(stack);
     }
 
     public HItem getItem() {
@@ -378,7 +379,7 @@ public class HItemStack {
         if (item.isVanilla()) {
             return;
         }
-        TranslationRegistry translationRegistry = Hephaestus.INSTANCE.getTranslationManager().getTranslationRegistry();
+        TranslationStore<MessageFormat> translationRegistry = Hephaestus.INSTANCE.getTranslationManager().getTranslationRegistry();
         String id = item.getKey().toString().replace(":", ".");
         net.minecraft.network.chat.Component nameComponent = net.minecraft.network.chat.Component.translatable("hephaestus.item." + id + ".name");
         if (!playerAddedName.isEmpty()) {
@@ -656,9 +657,11 @@ public class HItemStack {
     }
 
     private void rebuildAttributes() {
-        if (item == null || item.isVanilla()) return;
+        if (item == null) return;
         ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
         int uniqueCounter = 0; // ensure unique modifier IDs when multiple of same attribute
+        // Modifier IDs are unique across all equipped items, not just within one item.
+        String itemPath = item.getKey().getNamespace() + "/" + item.getKey().getPath() + "/";
 
         // Add rolled base attributes first
         for (Map.Entry<String, Double> entry : rolledBaseAttributes.entrySet()) {
@@ -668,7 +671,7 @@ public class HItemStack {
                 if (holderOpt.isEmpty()) continue; // unknown attribute
                 String pathPart = "base-" + rl.getNamespace() + "_" + rl.getPath();
                 pathPart += "-" + uniqueCounter++;
-                Identifier modifierId = Identifier.tryParse("hephaestus:" + pathPart.toLowerCase(Locale.ROOT));
+                Identifier modifierId = Identifier.tryParse("hephaestus:" + itemPath + pathPart.toLowerCase(Locale.ROOT));
                 if (modifierId == null) {
                     Hephaestus.INSTANCE.getLogger().warning("Invalid generated modifier id path for base attribute " + entry.getKey() + ": " + pathPart);
                     continue;
@@ -693,7 +696,7 @@ public class HItemStack {
                         pathPart += "-s" + u.getSocketIndex();
                     }
                     pathPart += "-" + uniqueCounter++;
-                    Identifier modifierId = Identifier.tryParse("hephaestus:" + pathPart.toLowerCase(Locale.ROOT));
+                    Identifier modifierId = Identifier.tryParse("hephaestus:" + itemPath + pathPart.toLowerCase(Locale.ROOT));
                     if (modifierId == null) {
                         Hephaestus.INSTANCE.getLogger().warning("Invalid generated modifier id path for upgrade " + u.getId() + ": " + pathPart);
                         continue;
@@ -704,6 +707,7 @@ public class HItemStack {
                 }
             }
         }
+        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, builder.build());
         // Hide the vanilla attribute tooltip since we render our own in the lore
         TooltipDisplay tooltipDisplay = new TooltipDisplay(false, new ReferenceLinkedOpenHashSet<>()).withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true);
         stack.set(DataComponents.TOOLTIP_DISPLAY, tooltipDisplay);

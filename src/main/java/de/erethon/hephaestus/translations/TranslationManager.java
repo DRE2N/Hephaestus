@@ -3,7 +3,7 @@ package de.erethon.hephaestus.translations;
 import de.erethon.hephaestus.Hephaestus;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.translation.GlobalTranslator;
-import net.kyori.adventure.translation.TranslationRegistry;
+import net.kyori.adventure.translation.TranslationStore;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
@@ -20,12 +20,12 @@ import java.util.Set;
 public class TranslationManager {
 
     private final Hephaestus plugin;
-    private final TranslationRegistry translationRegistry;
+    private final TranslationStore<MessageFormat> translationRegistry;
     private boolean translationSourceAdded = false;
 
     public TranslationManager(Hephaestus plugin) {
         this.plugin = plugin;
-        this.translationRegistry = TranslationRegistry.create(Key.key("hephaestus"));
+        this.translationRegistry = TranslationStore.messageFormat(Key.key("hephaestus"));
     }
 
     public void initialize() {
@@ -114,7 +114,7 @@ public class TranslationManager {
         translationRegistry.register(key, locale, new MessageFormat(translation));
     }
 
-    public TranslationRegistry getTranslationRegistry() {
+    public TranslationStore<MessageFormat> getTranslationRegistry() {
         return translationRegistry;
     }
 

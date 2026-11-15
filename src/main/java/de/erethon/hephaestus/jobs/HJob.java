@@ -1,8 +1,8 @@
 package de.erethon.hephaestus.jobs;
 
+import de.erethon.hephaestus.items.HItemUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.HashMap;
@@ -99,11 +99,10 @@ public class HJob {
         String description = section.getString("description");
         List<String> allowedItems = section.getStringList("allowedItems");
         int maxLevel = section.getInt("maxLevel", 100);
-        Material craftingBlock = Material.BEDROCK; // Default to bedrock
-        NamespacedKey blockKey = NamespacedKey.fromString(section.getString("block", "minecraft:bedrock"));
-        if (blockKey != null && !blockKey.key().toString().equals("bedrock")) {
-            Material blockMaterial = Material.getMaterial(blockKey.getKey());
-        }
+        Material configuredBlock = HItemUtil.materialFromId(section.getString("block", "minecraft:bedrock"));
+        Material craftingBlock = configuredBlock != null && configuredBlock.isBlock()
+                ? configuredBlock
+                : Material.BEDROCK;
 
         Map<String, Object> properties = new HashMap<>();
         ConfigurationSection propertiesSection = section.getConfigurationSection("properties");

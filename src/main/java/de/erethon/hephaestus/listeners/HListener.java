@@ -116,6 +116,8 @@ public class HListener implements Listener {
 
     @EventHandler
     private void onInteract(PlayerInteractEvent event) {
+        handleJobCraftingBlockInteraction(event);
+
         if (!(event.hasItem() && event.getItem() != null)) {
             return;
         }
@@ -142,29 +144,38 @@ public class HListener implements Listener {
             }
         }
 
-        // Handle job crafting block interaction
-        if (event.getAction().isRightClick() && event.getClickedBlock() != null) {
-            Material blockType = event.getClickedBlock().getType();
-            if (blockType == Material.BEDROCK) {
-                return; // Bedrock is used as a placeholder for "no crafting block" in jobs, so ignore it
-            }
-            boolean isCraftingBlock = Hephaestus.INSTANCE.getJobManager().getAllJobs().stream()
-                    .anyMatch(job -> job.getCraftingBlock() == blockType);
-            if (!isCraftingBlock) {
-                return;
-            }
-            HCharacter character = JobCharacterBridgeUtil.getCharacter(event.getPlayer());
-            if (character != null) {
-                event.setCancelled(true);
-                Player player = event.getPlayer();
-                Hephaestus.INSTANCE.getJobManager().getCharacterJob(character.getCharacterID()).thenAccept(job -> {
-                    if (job != null && job.getCraftingBlock() == blockType) {
-                        Bukkit.getScheduler().runTask(Hephaestus.INSTANCE,
-                                () -> new CraftingStationGUI(Hephaestus.INSTANCE, player).open());
-                    }
-                });
-            }
+    }
+
+    private void handleJobCraftingBlockInteraction(PlayerInteractEvent event) {
+        if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND
+                || !event.getAction().isRightClick()
+                || event.getClickedBlock() == null) {
+            return;
         }
+
+        Material blockType = event.getClickedBlock().getType();
+        if (blockType == Material.BEDROCK) {
+            return; // Bedrock is used as a placeholder for "no crafting block" in jobs, so ignore it
+        }
+        boolean isCraftingBlock = Hephaestus.INSTANCE.getJobManager().getAllJobs().stream()
+                .anyMatch(job -> job.getCraftingBlock() == blockType);
+        if (!isCraftingBlock) {
+            return;
+        }
+
+        HCharacter character = JobCharacterBridgeUtil.getCharacter(event.getPlayer());
+        if (character == null) {
+            return;
+        }
+
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        Hephaestus.INSTANCE.getJobManager().getCharacterJob(character.getCharacterID()).thenAccept(job -> {
+            if (job != null && job.getCraftingBlock() == blockType) {
+                Bukkit.getScheduler().runTask(Hephaestus.INSTANCE,
+                        () -> new CraftingStationGUI(Hephaestus.INSTANCE, player).open());
+            }
+        });
     }
 
     @EventHandler

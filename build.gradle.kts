@@ -16,7 +16,7 @@ plugins {
 }
 
 group = "de.erethon.hephaestus"
-version = "26.1-SNAPSHOT"
+version = "26.3-SNAPSHOT"
 description = "Items"
 
 java {
@@ -25,13 +25,20 @@ java {
     withJavadocJar()
 }
 
-val papyrusVersion = "26.1.2-SNAPSHOT"
+val papyrusVersion = "26.3-SNAPSHOT"
 
 dependencies {
     paperweight.devBundle("de.erethon.papyrus", papyrusVersion) { isChanging = true}
     compileOnly("de.erethon.hecate:Hecate:1.3-SNAPSHOT")
     compileOnly("de.erethon.tyche:Tyche:1.0-SNAPSHOT")
     compileOnly("de.erethon.questsxl:QuestsXL:1.0.6-SNAPSHOT")
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }
 
 tasks {
@@ -67,7 +74,7 @@ tasks {
             project.buildDir.mkdir()
         }
         val f = File(project.buildDir, "server.jar");
-        uri("https://github.com/DRE2N/Papyrus/releases/download/latest/papyrus-paperclip-26.1.2.jar").toURL().openStream().use { it.copyTo(f.outputStream()) }
+        uri("https://github.com/DRE2N/Papyrus/releases/download/latest/papyrus-paperclip-26.3.jar").toURL().openStream().use { it.copyTo(f.outputStream()) }
         serverJar(f)
         runDirectory.set(file("C:\\Dev\\Erethon"))
     }
@@ -107,7 +114,9 @@ tasks.register<Copy>("deployToSharedServer") {
     description = "Used for deploying the plugin to the shared server. runServer will do this automatically." +
             "This task is only for manual deployment when running runServer from another plugin."
     dependsOn(":jar")
-    from(layout.buildDirectory.file("libs/Hephaestus-$version.jar"))
+    from(layout.buildDirectory.file("libs/Hephaestus-$version.jar")) {
+        rename { "Hephaestus.jar" }
+    }
     into("C:\\Dev\\Erethon\\plugins")
 }
 

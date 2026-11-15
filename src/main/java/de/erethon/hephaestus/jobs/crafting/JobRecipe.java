@@ -9,8 +9,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.HashSet;
 
 public class JobRecipe {
 
@@ -168,55 +166,72 @@ public class JobRecipe {
         return Math.round(baseExperience * multiplier);
     }
 
-    /**
-     * Discovery requires exact match of all recipe ingredients (ignoring amounts)
-     * @param providedIngredients list of item stacks to check
-     * @return true if the provided ingredients exactly match the recipe's ingredient types
-     */
     public boolean matchesIngredientsForDiscovery(List<ItemStack> providedIngredients) {
         if (ingredients.isEmpty()) return false;
 
-        // Get unique ingredient types from the recipe (ignoring amounts)
-        Set<String> recipeIngredientTypes = new HashSet<>();
-        for (RecipeIngredient recipeIngredient : ingredients) {
-            if (recipeIngredient.isChoice()) {
-                // For choices, we need to track that there's a choice requirement
-                recipeIngredientTypes.add("choice:" + recipeIngredient.getChoice().getChoiceId());
-            } else {
-                recipeIngredientTypes.add(recipeIngredient.getItemId());
-            }
-        }
-
-        // Get unique ingredient types from provided items
-        Set<String> providedIngredientTypes = new HashSet<>();
+        Map<String, Integer> availableByItemId = new HashMap<>();
         for (ItemStack provided : providedIngredients) {
             if (provided == null || provided.getType().isAir()) continue;
 
             String itemId = HItemUtil.getItemId(provided);
-            if (itemId != null) {
-
-                // Check if this item matches any recipe ingredient (including choices)
-                boolean matched = false;
-                for (RecipeIngredient recipeIngredient : ingredients) {
-                    if (recipeIngredient.matches(itemId)) {
-                        if (recipeIngredient.isChoice()) {
-                            providedIngredientTypes.add("choice:" + recipeIngredient.getChoice().getChoiceId());
-                        } else {
-                            providedIngredientTypes.add(recipeIngredient.getItemId());
-                        }
-                        matched = true;
-                        break;
-                    }
-                }
-
-                if (!matched) {
-                    return false; // Provided an item that's not in the recipe
-                }
+            if (itemId == null) {
+                return false;
             }
+
+            if (ingredients.stream().noneMatch(ingredient -> ingredient.matches(itemId))) {
+                return false;
+            }
+            availableByItemId.put(itemId, availableByItemId.getOrDefault(itemId, 0) + provided.getAmount());
         }
 
-        // Check if the sets match exactly
-        return recipeIngredientTypes.equals(providedIngredientTypes);
+        return canAllocateDiscoveryIngredients(0, availableByItemId);
+    }
+
+    private boolean canAllocateDiscoveryIngredients(int ingredientIndex, Map<String, Integer> availableByItemId) {
+        if (ingredientIndex >= ingredients.size()) {
+            return true;
+        }
+
+        RecipeIngredient ingredient = ingredients.get(ingredientIndex);
+        return allocateDiscoveryIngredient(getDiscoveryCandidateIds(ingredient), 0,
+                ingredient.getAmount(), availableByItemId, ingredientIndex + 1);
+    }
+
+    private boolean allocateDiscoveryIngredient(List<String> candidateIds, int candidateIndex,
+                                                int amountNeeded, Map<String, Integer> availableByItemId, int nextIngredientIndex) {
+        if (amountNeeded <= 0) {
+            return canAllocateDiscoveryIngredients(nextIngredientIndex, availableByItemId);
+        }
+        if (candidateIndex >= candidateIds.size()) {
+            return false;
+        }
+
+        String itemId = candidateIds.get(candidateIndex);
+        int available = availableByItemId.getOrDefault(itemId, 0);
+        int maxToUse = Math.min(available, amountNeeded);
+        for (int used = maxToUse; used >= 0; used--) {
+            if (used > 0) {
+                availableByItemId.put(itemId, available - used);
+            }
+            boolean matched = allocateDiscoveryIngredient(candidateIds, candidateIndex + 1,
+                    amountNeeded - used, availableByItemId, nextIngredientIndex);
+            if (used > 0) {
+                availableByItemId.put(itemId, available);
+            }
+            if (matched) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<String> getDiscoveryCandidateIds(RecipeIngredient ingredient) {
+        if (!ingredient.isChoice()) {
+            return List.of(ingredient.getItemId());
+        }
+        return ingredient.getChoice().getOptions().stream()
+                .map(IngredientChoice.IngredientOption::getItemId)
+                .toList();
     }
 
     /**

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "plugin": "Hephaestus",
+  "contentTypes": [
+    {
+      "id": "hephaestusUpgrades",
+      "label": "Item upgrades",
+      "kind": "upgrade",
+      "extractors": ["numeric"],
+      "formulas": [{"id": "equipmentContribution", "expression": "attributeAmount", "requires": ["attributeAmount"]}]
+    },
+    {
+      "id": "hephaestusItems",
+      "label": "Combat items",
+      "kind": "item",
+      "extractors": ["hephaestusItem"],
+      "combatRelevantOnly": true,
+      "relevance": ["equipment tags", "weapon or armor category", "authored food or attribute patch"],
+      "formulas": [{"id": "equipmentContribution", "expression": "attributeAmount", "requires": ["attributeAmount"]}]
+    }
+  ]
+}

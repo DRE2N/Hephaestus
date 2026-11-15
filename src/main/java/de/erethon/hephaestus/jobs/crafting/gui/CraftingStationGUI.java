@@ -18,8 +18,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.translation.GlobalTranslator;
+import net.minecraft.resources.Identifier;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -319,21 +321,10 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         RecipeResult displayResult = recipe.getDisplayResult();
 
         if (displayResult != null && displayResult.getItemId() != null) {
-            var hItem = plugin.getLibrary().get(displayResult.getItemId());
-            if (hItem != null) {
-                HItemStack resultStack = hItem.createStack(1, displayResult.getItemLevel(),
-                                displayResult.getSocketPattern(), displayResult.getRarity());
-                if (resultStack != null) {
-                    displayItem = resultStack.getBukkitStack().clone();
-                } else {
-                    displayItem = createInvalidRecipeItem(recipe, "Result stack could not be created");
-                }
-            } else {
-                displayItem = HItemUtil.createItemStack(displayResult.getItemId(), 1);
-                if (displayItem == null || displayItem.getType().isAir()) {
-                    plugin.getLogger().warning("Item '" + displayResult.getItemId() + "' referenced in recipe '" + recipe.getId() + "' cannot be created");
-                    displayItem = createInvalidRecipeItem(recipe, "Unknown result item: " + displayResult.getItemId());
-                }
+            displayItem = createResultStack(displayResult, 1);
+            if (displayItem == null || displayItem.getType().isAir()) {
+                plugin.getLogger().warning("Item '" + displayResult.getItemId() + "' referenced in recipe '" + recipe.getId() + "' cannot be created");
+                displayItem = createInvalidRecipeItem(recipe, "Unknown result item: " + displayResult.getItemId());
             }
         } else {
             plugin.getLogger().warning("Recipe '" + recipe.getId() + "' has no valid display result - check configuration");
@@ -520,31 +511,16 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
         updateQuantityDisplay();
         updateCraftButton();
-        RecipeResult displayResult = recipe.getDisplayResult();
-        String recipeName = (displayResult != null && displayResult.getItemId() != null)
-            ? getItemDisplayName(displayResult.getItemId())
-            : recipe.getDisplayName();
-        GUIUtils.updateTitle(player, Component.text("Crafting: " + recipeName, NamedTextColor.DARK_GREEN));
+        updateTitleAndRefresh(Component.text("Crafting: " + recipe.getDisplayName(), NamedTextColor.DARK_GREEN));
     }
 
     private ItemStack createResultDisplayItem(JobRecipe recipe, RecipeResult result, int quantity) {
         if (result == null || result.getItemId() == null) {
             return createInvalidRecipeItem(recipe, "Missing result");
         }
-        var hItem = plugin.getLibrary().get(result.getItemId());
-        ItemStack displayStack;
-        if (hItem != null) {
-            HItemStack resultStack = hItem.createStack(Math.max(1, result.getAmount() * quantity), result.getItemLevel(),
-                    result.getSocketPattern(), result.getRarity());
-            if (resultStack == null) {
-                return createInvalidRecipeItem(recipe, "Result stack could not be created");
-            }
-            displayStack = resultStack.getBukkitStack();
-        } else {
-            displayStack = HItemUtil.createItemStack(result.getItemId(), Math.max(1, result.getAmount() * quantity));
-            if (displayStack == null || displayStack.getType().isAir()) {
-                return createInvalidRecipeItem(recipe, "Unknown result item: " + result.getItemId());
-            }
+        ItemStack displayStack = createResultStack(result, Math.max(1, result.getAmount() * quantity));
+        if (displayStack == null || displayStack.getType().isAir()) {
+            return createInvalidRecipeItem(recipe, "Unknown result item: " + result.getItemId());
         }
         displayStack.setAmount(Math.max(1, Math.min(displayStack.getMaxStackSize(), result.getAmount() * quantity)));
         return displayStack;
@@ -636,13 +612,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private List<ItemStack> getIngredientsFromSlots() {
-        List<ItemStack> ingredients = new ArrayList<>();
-        for (ItemStack item : player.getInventory().getContents()) {
-            if (item != null && !item.getType().isAir()) {
-                ingredients.add(item);
-            }
-        }
-        return ingredients;
+        IngredientAllocation allocation = buildIngredientAllocation();
+        return allocation == null ? List.of() : allocation.selectedIngredients();
     }
 
 
@@ -685,7 +656,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
             return;
         }
 
-        ItemStack sampleResult = createRecipeResultStack(calculatedResult, 1);
+        ItemStack sampleResult = createResultStack(calculatedResult, 1);
         if (sampleResult == null || sampleResult.getType().isAir()) {
             plugin.getLogger().warning("Recipe '" + selectedRecipe.getId() + "' result item '" + calculatedResult.getItemId() + "' cannot be created");
             player.sendMessage(Component.text("This recipe has a configuration error and cannot be crafted. Please report this to an admin.", NamedTextColor.RED));
@@ -703,23 +674,43 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         craftingProgress = 0;
         totalCraftingTime = calculateTotalCraftingTime(selectedRecipe.getCraftingTime(), craftQuantity);
 
-        player.sendMessage(Component.text("Started crafting " + craftQuantity + "x " + selectedRecipe.getId() + "...", NamedTextColor.GREEN));
+        player.sendMessage(Component.text("Started crafting " + craftQuantity + "x " + selectedRecipe.getDisplayName() + "...", NamedTextColor.GREEN));
         player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
 
         progressTask = Bukkit.getScheduler().runTaskTimer(plugin, this::updateCraftingProgress, 0L, 1L);
     }
 
-    private ItemStack createRecipeResultStack(RecipeResult result, int amount) {
+    private ItemStack createResultStack(RecipeResult result, int amount) {
         if (result == null || result.getItemId() == null || result.getItemId().isBlank()) {
             return null;
         }
-        var hItem = plugin.getLibrary().get(result.getItemId());
-        if (hItem != null) {
-            HItemStack resultStack = hItem.createStack(amount, result.getItemLevel(),
-                    result.getSocketPattern(), result.getRarity());
-            return resultStack == null ? null : resultStack.getBukkitStack();
+        String itemId = result.getItemId();
+        int stackAmount = Math.max(1, amount);
+        if (itemId.startsWith("minecraft:")) {
+            Material material = HItemUtil.materialFromId(itemId);
+            if (material != null && !material.isAir()) {
+                return new ItemStack(material, stackAmount);
+            }
         }
-        return HItemUtil.createItemStack(result.getItemId(), amount);
+
+        var hItem = plugin.getLibrary().get(itemId);
+        if (hItem != null) {
+            HItemStack resultStack = hItem.createStack(stackAmount, result.getItemLevel(),
+                    result.getSocketPattern(), result.getRarity());
+            ItemStack stack = resultStack == null ? null : resultStack.getBukkitStack();
+            if (stack != null && hItem.getItemModel() == null) {
+                applyEffectiveItemModel(stack, hItem.getEffectiveItemModel());
+            }
+            return stack;
+        }
+        return HItemUtil.createItemStack(itemId, stackAmount);
+    }
+
+    private void applyEffectiveItemModel(ItemStack stack, Identifier modelKey) {
+        NamespacedKey bukkitKey = NamespacedKey.fromString(modelKey.toString());
+        if (bukkitKey != null) {
+            stack.setData(DataComponentTypes.ITEM_MODEL, bukkitKey);
+        }
     }
 
     private void updateCraftingProgress() {
@@ -738,7 +729,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         String progressBar = createProgressBar(percentage);
         String timeRemaining = String.format("%.1f", (totalCraftingTime - craftingProgress) / 20.0);
         Component title = Component.text(progressBar + " " + timeRemaining + "s", NamedTextColor.YELLOW);
-        GUIUtils.updateTitle(player, title);
+        updateTitleAndRefresh(title);
     }
 
     private String createProgressBar(int percentage) {
@@ -784,12 +775,18 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private Map<Integer, Integer> buildConsumptionPlan() {
+        IngredientAllocation allocation = buildIngredientAllocation();
+        return allocation == null ? null : allocation.consumeBySlot();
+    }
+
+    private IngredientAllocation buildIngredientAllocation() {
         if (selectedRecipe == null) {
             return null;
         }
         ItemStack[] contents = player.getInventory().getContents();
         Map<Integer, Integer> reservedBySlot = new HashMap<>();
         Map<Integer, Integer> consumeBySlot = new HashMap<>();
+        List<ItemStack> selectedIngredients = new ArrayList<>();
 
         for (RecipeIngredient ingredient : selectedRecipe.getIngredients()) {
             int needed = ingredient.getAmount() * craftQuantity;
@@ -811,6 +808,9 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                 }
                 int toUse = Math.min(available, needed - found);
                 reservedBySlot.put(slot, alreadyReserved + toUse);
+                ItemStack selected = item.clone();
+                selected.setAmount(toUse);
+                selectedIngredients.add(selected);
                 if (ingredient.isConsumeOnCraft()) {
                     consumeBySlot.put(slot, consumeBySlot.getOrDefault(slot, 0) + toUse);
                 }
@@ -821,7 +821,10 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                 return null;
             }
         }
-        return consumeBySlot;
+        return new IngredientAllocation(consumeBySlot, selectedIngredients);
+    }
+
+    private record IngredientAllocation(Map<Integer, Integer> consumeBySlot, List<ItemStack> selectedIngredients) {
     }
 
     private void completeCrafting(JobRecipe recipe) {
@@ -844,7 +847,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
             progressTask = null;
         }
 
-        GUIUtils.updateTitle(player, Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
+        updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
 
         JobCharacterBridgeUtil.getCharacterJobRecord(player).thenAccept(characterJob -> {
             if (characterJob == null) return;
@@ -870,15 +873,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                             // Split into stacks if necessary (max stack size considerations)
                             while (totalResultAmount > 0) {
                                 int stackAmount = Math.min(totalResultAmount, 64);
-                                ItemStack bukkitStack;
-                                var hItem = plugin.getLibrary().get(result.getItemId());
-                                if (hItem != null) {
-                                    HItemStack resultStack = hItem.createStack(stackAmount, result.getItemLevel(),
-                                            result.getSocketPattern(), result.getRarity());
-                                    bukkitStack = resultStack == null ? null : resultStack.getBukkitStack();
-                                } else {
-                                    bukkitStack = HItemUtil.createItemStack(result.getItemId(), stackAmount);
-                                }
+                                ItemStack bukkitStack = createResultStack(result, stackAmount);
                                 if (bukkitStack != null && !bukkitStack.getType().isAir()) {
                                     bukkitStack.setAmount(Math.min(totalResultAmount, bukkitStack.getMaxStackSize()));
                                     player.getInventory().addItem(bukkitStack);
@@ -906,11 +901,11 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         if (event.getInventory().equals(inventory)) {
             if (craftingTask != null && !craftingTask.isCancelled()) {
                 craftingTask.cancel();
-                GUIUtils.updateTitle(player, Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
+                updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
             }
             if (progressTask != null && !progressTask.isCancelled()) {
                 progressTask.cancel();
-                GUIUtils.updateTitle(player, Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
+                updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
             }
 
             InventoryClickEvent.getHandlerList().unregister(this);
@@ -937,5 +932,14 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         } else {
             Bukkit.getScheduler().runTask(plugin, runnable);
         }
+    }
+
+    private void updateTitleAndRefresh(Component title) {
+        GUIUtils.updateTitle(player, title);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.getOpenInventory().getTopInventory().equals(inventory)) {
+                player.updateInventory();
+            }
+        });
     }
 }

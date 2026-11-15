@@ -340,7 +340,7 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         List<ItemStack> ingredients = new ArrayList<>();
         for (int slot : DISCOVERY_SLOTS) {
             ItemStack item = inventory.getItem(slot);
-            if (item != null) {
+            if (item != null && !item.getType().isAir()) {
                 ingredients.add(item.clone());
             }
         }

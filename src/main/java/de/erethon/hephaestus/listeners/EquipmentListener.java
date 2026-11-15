@@ -68,7 +68,7 @@ public class EquipmentListener implements Listener {
         }
         // Setting an item in the armor slot
         if (event.getCursor().getType() != Material.AIR && (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR)) {
-            if (!canUse(event.getCurrentItem(), player, hCharacter) || !canEquipLevel(player, event.getCurrentItem(), hCharacter)) {
+            if (!canUse(event.getCursor(), player, hCharacter)) {
                 sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
                 event.setCancelled(true);
             }
@@ -122,10 +122,11 @@ public class EquipmentListener implements Listener {
             return;
         }
         HItem item = stack.getItem();
-        Set<String> itemTags = item.getTags();
-        if (itemTags == null || itemTags.isEmpty()) {
+        Set<String> configuredTags = item.getTags();
+        if (configuredTags == null || configuredTags.isEmpty()) {
             return;
         }
+        Set<String> itemTags = new java.util.HashSet<>(configuredTags);
         itemTags.removeIf(tag -> !tag.startsWith("equipmentset."));
         // we do not support multiple tags for equipment sets
         if (itemTags.size() != 1) {
@@ -205,7 +206,7 @@ public class EquipmentListener implements Listener {
             return true; // Not a hitem, so we don't care
         }
         int itemLevel = stack.getItemLevel();
-        if (itemLevel >= characterLevel) {
+        if (itemLevel > characterLevel) {
             sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
             return false;
         }

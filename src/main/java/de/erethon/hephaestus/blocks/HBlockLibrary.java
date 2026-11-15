@@ -6,6 +6,7 @@ import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -23,12 +24,17 @@ import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.BoundingBox;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
@@ -36,6 +42,45 @@ public class HBlockLibrary implements Listener {
 
     private final Map<HItem, BlockData> itemToBlock = new HashMap<>();
     private final Map<BlockData, HItem> blockToItem = new HashMap<>();
+    private final Map<Material, SilkDrop> silkDrops = new HashMap<>();
+
+    private record SilkDrop(String itemId, double chance) {}
+
+    public void loadSilkDrops(Hephaestus plugin) {
+        File file = new File(plugin.getDataFolder(), "silk_drops.yml");
+        if (!file.exists()) {
+            plugin.saveResource("silk_drops.yml", false);
+        }
+        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
+        double defaultChance = config.getDouble("defaultChance", 0.05);
+        silkDrops.clear();
+        ConfigurationSection blocks = config.getConfigurationSection("blocks");
+        if (blocks == null) {
+            return;
+        }
+        for (String blockId : blocks.getKeys(false)) {
+            NamespacedKey key = NamespacedKey.fromString(blockId);
+            Material material = key == null || !key.getNamespace().equals("minecraft")
+                    ? null : Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
+            if (material == null || !material.isBlock()) {
+                plugin.getLogger().warning("Invalid silk drop block: " + blockId);
+                continue;
+            }
+            ConfigurationSection entry = blocks.getConfigurationSection(blockId);
+            if (entry == null) {
+                plugin.getLogger().warning("Invalid silk drop entry: " + blockId);
+                continue;
+            }
+            String itemId = entry.getString("item", blockId);
+            double chance = entry.getDouble("chance", defaultChance);
+            if (chance < 0 || chance > 1) {
+                plugin.getLogger().warning("Silk drop chance must be between 0 and 1 for " + blockId);
+                continue;
+            }
+            silkDrops.put(material, new SilkDrop(itemId, chance));
+        }
+        plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
+    }
 
     public void register(HItem item, BlockData blockData) {
         itemToBlock.put(item, blockData);
@@ -96,12 +141,9 @@ public class HBlockLibrary implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     private void onBlockBreak(BlockDropItemEvent event) {
         HItem hItem = Hephaestus.getItem(event.getBlockState().getType().getKey());
-        if (hItem == null) {
-            return;
-        }
         if (event.getPlayer().getGameMode() == GameMode.CREATIVE) {
             return;
         }
@@ -116,9 +158,18 @@ public class HBlockLibrary implements Listener {
             }
         }
 
-        List<BlockDropEntry> applicableDrops = hItem.getApplicableDrops(toolTags);
+        List<BlockDropEntry> applicableDrops = hItem == null ? List.of() : hItem.getApplicableDrops(toolTags);
 
         if (applicableDrops.isEmpty()) {
+            SilkDrop silkDrop = silkDrops.get(event.getBlockState().getType());
+            if (silkDrop != null && !toolItem.containsEnchantment(Enchantment.SILK_TOUCH)
+                    && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < silkDrop.chance()) {
+                ItemStack drop = createDrop(silkDrop.itemId(), 1);
+                if (drop != null) {
+                    event.getItems().clear();
+                    event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation(), drop);
+                }
+            }
             return;
         }
 
@@ -138,21 +189,26 @@ public class HBlockLibrary implements Listener {
                 amount = random.nextInt(dropEntry.maxAmount() - dropEntry.minAmount() + 1) + dropEntry.minAmount();
             }
 
-            HItem dropItem = Hephaestus.INSTANCE.getLibrary().get(dropEntry.itemId());
-            if (dropItem != null) {
-                HItemStack dropStack = dropItem.createStack(amount);
-                event.getBlock().getWorld().dropItemNaturally(dropLocation, dropStack.getBukkitStack());
-            } else {
-                try {
-                    org.bukkit.Material material = org.bukkit.Material.valueOf(dropEntry.itemId().toUpperCase());
-                    ItemStack vanillaStack = new ItemStack(material, amount);
-                    event.getBlock().getWorld().dropItemNaturally(dropLocation, vanillaStack);
-                } catch (IllegalArgumentException e) {
-                    // Item not found, log warning
-                    Hephaestus.INSTANCE.getLogger().warning("Unknown item ID in block drops: " + dropEntry.itemId() + " for block " + hItem.getKey());
-                }
+            ItemStack drop = createDrop(dropEntry.itemId(), amount);
+            if (drop != null) {
+                event.getBlock().getWorld().dropItemNaturally(dropLocation, drop);
             }
         }
+    }
+
+    private ItemStack createDrop(String itemId, int amount) {
+        HItem hItem = Hephaestus.INSTANCE.getLibrary().get(itemId);
+        if (hItem != null) {
+            return hItem.createStack(amount).getBukkitStack();
+        }
+        NamespacedKey key = NamespacedKey.fromString(itemId);
+        Material material = key == null || !key.getNamespace().equals("minecraft")
+                ? null : Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
+        if (material != null && material.isItem()) {
+            return new ItemStack(material, amount);
+        }
+        Hephaestus.INSTANCE.getLogger().warning("Unknown item ID in block drops: " + itemId);
+        return null;
     }
 
     @EventHandler

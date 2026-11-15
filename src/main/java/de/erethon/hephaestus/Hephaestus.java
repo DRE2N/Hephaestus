@@ -88,7 +88,7 @@ public final class Hephaestus extends JavaPlugin {
     }
 
     public static HItem registerNewFromBukkit(String key, org.bukkit.inventory.ItemStack stack) {
-        return INSTANCE.getLibrary().register(ItemStack.fromBukkitCopy(stack), Identifier.parse(key));
+        return INSTANCE.getLibrary().register(org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(stack), Identifier.parse(key));
     }
 
     @Override
@@ -109,6 +109,7 @@ public final class Hephaestus extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(blockLibrary, this);
         Bukkit.getPluginManager().registerEvents(equipmentListener, this);
         itemLibrary.load();
+        blockLibrary.loadSilkDrops(this);
 
         // Always check for and register missing vanilla items
         generateDefaultItems();
@@ -293,6 +294,12 @@ public final class Hephaestus extends JavaPlugin {
             YamlConfiguration env = YamlConfiguration.loadConfiguration(new File(Bukkit.getWorldContainer(), "environment.yml"));
             if (!env.getBoolean("webAuctionHouseEnabled", true)) {
                 getLogger().info("Web auction house is disabled.");
+                return;
+            }
+            if (de.erethon.hecate.Hecate.getInstance() == null
+                    || de.erethon.hecate.Hecate.getInstance().getWebAccountService() == null
+                    || de.erethon.hecate.Hecate.getInstance().getWebInventoryService() == null) {
+                getLogger().warning("Web auction house is unavailable because Hecate web services are not ready.");
                 return;
             }
             String host = env.getString("webAuctionHouseHost", "0.0.0.0");
