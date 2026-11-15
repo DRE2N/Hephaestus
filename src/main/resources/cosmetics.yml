@@ -1,0 +1,10 @@
+# Each appearance lists compatible Hephaestus item IDs. Only the held item's model is changed.
+# Use built-in model keys or an item definition included in the server resource pack.
+gilded_blade:
+  name:
+    en: Gilded Blade
+    de: Vergoldete Klinge
+  model: minecraft:golden_sword
+  items:
+    - erethon:basic_sword
+  unlocked-by-default: true

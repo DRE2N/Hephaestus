@@ -1,4 +1,18 @@
 # German translations for Hephaestus
+
+wardrobe:
+  usage: "Halte den Gegenstand für die Vorschau in der Haupthand. /wardrobe preview <Aussehen>, /wardrobe apply <Aussehen>, /wardrobe reset"
+  empty: "Du hast noch kein Aussehen freigeschaltet."
+  entry: "Vorschau für {0}"
+  preview_title: "Vorschau: {0}"
+  preview_unlocked: "Links ist das Original, rechts das neue Aussehen. Klicke auf den rechten Gegenstand, um es anzuwenden."
+  preview_locked: "Links ist das Original, rechts das neue Aussehen. Dieses Aussehen ist gesperrt."
+  character_required: "Wähle einen Charakter und verlasse den Kampfmodus, um dein Aussehen zu ändern."
+  incompatible: "Dieses Aussehen ist für den Gegenstand in deiner Haupthand nicht verfügbar."
+  locked: "Du hast dieses Aussehen noch nicht freigeschaltet."
+  applied: "Aussehen angewendet: {0}"
+  reset: "Das ursprüngliche Aussehen wurde wiederhergestellt."
+  unavailable: "Deine Garderobe ist gerade nicht verfügbar."
 # Diese Übersetzungen werden mit dem Schlüssel-Präfix "hephaestus." geladen
 
 # Job System

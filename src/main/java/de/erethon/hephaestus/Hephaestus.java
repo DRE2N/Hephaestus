@@ -6,6 +6,7 @@ import de.erethon.hephaestus.auctionhouse.AuctionHouseDatabaseManager;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.commands.AuctionHouseCommand;
 import de.erethon.hephaestus.blocks.HBlockLibrary;
+import de.erethon.hephaestus.cosmetics.CosmeticWardrobe;
 import de.erethon.hephaestus.crafting.VanillaRecipeManager;
 import de.erethon.hephaestus.integration.qxl.HephaestusQXLIntegration;
 import de.erethon.hephaestus.items.HItem;
@@ -35,11 +36,14 @@ import net.minecraft.world.item.Items;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Locale;
+import java.util.logging.Level;
 
 public final class Hephaestus extends JavaPlugin {
 
@@ -59,6 +63,7 @@ public final class Hephaestus extends JavaPlugin {
     private TranslationManager translationManager;
     private VanillaRecipeManager vanillaRecipeManager;
     private WebAuctionHouseServer webAuctionHouseServer;
+    private CosmeticWardrobe cosmeticWardrobe;
 
     public Hephaestus(HItemLibrary itemLibrary) {
         super();
@@ -114,6 +119,13 @@ public final class Hephaestus extends JavaPlugin {
         // Always check for and register missing vanilla items
         generateDefaultItems();
 
+        try {
+            cosmeticWardrobe = new CosmeticWardrobe(this);
+            cosmeticWardrobe.enable();
+        } catch (IOException | InvalidConfigurationException exception) {
+            getLogger().log(Level.SEVERE, "Could not load the wardrobe", exception);
+        }
+
         ItemInteractionOverrideListener interactionOverrideListener = new ItemInteractionOverrideListener(this);
         Bukkit.getPluginManager().registerEvents(interactionOverrideListener, this);
         interactionOverrideListener.registerSmeltingRecipes();
@@ -143,6 +155,9 @@ public final class Hephaestus extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (cosmeticWardrobe != null) {
+            cosmeticWardrobe.close();
+        }
         itemLibrary.save();
         if (webAuctionHouseServer != null) {
             webAuctionHouseServer.stop();
@@ -193,6 +208,10 @@ public final class Hephaestus extends JavaPlugin {
 
     public HItemLibrary getLibrary() {
         return itemLibrary;
+    }
+
+    public CosmeticWardrobe getCosmeticWardrobe() {
+        return cosmeticWardrobe;
     }
 
     public HBlockLibrary getBlockLibrary() {

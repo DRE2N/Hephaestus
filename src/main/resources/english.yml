@@ -1,6 +1,20 @@
 # English translations for Hephaestus
 # These translations will be loaded with the key prefix "hephaestus."
 
+wardrobe:
+  usage: "Hold the item you want to preview. /wardrobe preview <appearance>, /wardrobe apply <appearance>, /wardrobe reset"
+  empty: "You have no unlocked appearances."
+  entry: "Preview {0}"
+  preview_title: "Preview: {0}"
+  preview_unlocked: "Original on the left, new appearance on the right. Click the right item to apply."
+  preview_locked: "Original on the left, new appearance on the right. This appearance is locked."
+  character_required: "Select a character and leave casting mode to change your appearance."
+  incompatible: "That appearance is unavailable for the item in your main hand."
+  locked: "You have not unlocked this appearance."
+  applied: "Appearance applied: {0}"
+  reset: "Restored the original appearance."
+  unavailable: "Your wardrobe is currently unavailable."
+
 # Job System
 job:
   command:
