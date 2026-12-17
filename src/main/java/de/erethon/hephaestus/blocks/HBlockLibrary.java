@@ -26,10 +26,12 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.BoundingBox;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,7 +44,7 @@ public class HBlockLibrary implements Listener {
 
     private final Map<HItem, BlockData> itemToBlock = new HashMap<>();
     private final Map<BlockData, HItem> blockToItem = new HashMap<>();
-    private final Map<Material, SilkDrop> silkDrops = new HashMap<>();
+    private Map<Material, SilkDrop> silkDrops = Map.of();
 
     private record SilkDrop(String itemId, double chance) {}
 
@@ -51,35 +53,66 @@ public class HBlockLibrary implements Listener {
         if (!file.exists()) {
             plugin.saveResource("silk_drops.yml", false);
         }
-        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
-        double defaultChance = config.getDouble("defaultChance", 0.05);
-        silkDrops.clear();
+        silkDrops = parseSilkDrops(YamlConfiguration.loadConfiguration(file), plugin);
+        plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
+    }
+
+    public void reloadSilkDrops(Hephaestus plugin) throws IOException, InvalidConfigurationException {
+        File file = new File(plugin.getDataFolder(), "silk_drops.yml");
+        if (!file.exists()) {
+            plugin.saveResource("silk_drops.yml", false);
+        }
+        YamlConfiguration config = new YamlConfiguration();
+        config.load(file);
+        silkDrops = parseSilkDrops(config, null);
+        plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
+    }
+
+    public static void validateSilkDrops(ConfigurationSection config) {
+        parseSilkDrops(config, null);
+    }
+
+    private static Map<Material, SilkDrop> parseSilkDrops(ConfigurationSection config, Hephaestus startupPlugin) {
+        double defaultChance = startupPlugin == null
+                ? BlockDropEntry.readChance(config, "defaultChance", 0.05, "Default chance")
+                : config.getDouble("defaultChance", 0.05);
+        Map<Material, SilkDrop> rules = new HashMap<>();
         ConfigurationSection blocks = config.getConfigurationSection("blocks");
         if (blocks == null) {
-            return;
+            if (startupPlugin == null && config.contains("blocks")) {
+                throw new IllegalArgumentException("Blocks must be a mapping.");
+            }
+            return rules;
         }
         for (String blockId : blocks.getKeys(false)) {
-            NamespacedKey key = NamespacedKey.fromString(blockId);
-            Material material = key == null || !key.getNamespace().equals("minecraft")
-                    ? null : Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
-            if (material == null || !material.isBlock()) {
-                plugin.getLogger().warning("Invalid silk drop block: " + blockId);
-                continue;
+            try {
+                Material material = minecraftMaterial(NamespacedKey.fromString(blockId));
+                if (material == null || !material.isBlock()) {
+                    throw new IllegalArgumentException("Invalid silk drop block: " + blockId);
+                }
+                ConfigurationSection entry = blocks.getConfigurationSection(blockId);
+                if (entry == null) {
+                    throw new IllegalArgumentException("Invalid silk drop entry: " + blockId);
+                }
+                String itemId = entry.getString("item", blockId);
+                double chance = BlockDropEntry.readChance(entry, "chance", defaultChance, blockId);
+                if (startupPlugin == null) {
+                    BlockDropEntry.validateItemId(itemId, blockId);
+                }
+                rules.put(material, new SilkDrop(itemId, chance));
+            } catch (IllegalArgumentException exception) {
+                if (startupPlugin == null) {
+                    throw exception;
+                }
+                startupPlugin.getLogger().warning(exception.getMessage());
             }
-            ConfigurationSection entry = blocks.getConfigurationSection(blockId);
-            if (entry == null) {
-                plugin.getLogger().warning("Invalid silk drop entry: " + blockId);
-                continue;
-            }
-            String itemId = entry.getString("item", blockId);
-            double chance = entry.getDouble("chance", defaultChance);
-            if (chance < 0 || chance > 1) {
-                plugin.getLogger().warning("Silk drop chance must be between 0 and 1 for " + blockId);
-                continue;
-            }
-            silkDrops.put(material, new SilkDrop(itemId, chance));
         }
-        plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
+        return rules;
+    }
+
+    private static Material minecraftMaterial(NamespacedKey key) {
+        return key == null || !key.getNamespace().equals("minecraft")
+                ? null : Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
     }
 
     public void register(HItem item, BlockData blockData) {
@@ -202,8 +235,7 @@ public class HBlockLibrary implements Listener {
             return hItem.createStack(amount).getBukkitStack();
         }
         NamespacedKey key = NamespacedKey.fromString(itemId);
-        Material material = key == null || !key.getNamespace().equals("minecraft")
-                ? null : Material.getMaterial(key.getKey().toUpperCase(Locale.ROOT));
+        Material material = minecraftMaterial(key);
         if (material != null && material.isItem()) {
             return new ItemStack(material, amount);
         }

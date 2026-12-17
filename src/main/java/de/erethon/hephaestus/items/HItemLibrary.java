@@ -130,14 +130,24 @@ public class HItemLibrary {
 
     public void load() {
         loadFilesForDirectory(itemDataDirectory);
+        save();
         Hephaestus.INSTANCE.getLogger().info("Loaded " + items.size() + " items.");
         loadFilesForDirectory(upgradeDataDirectory);
         Hephaestus.INSTANCE.getLogger().info("Loaded " + upgrades.size() + " upgrades.");
     }
 
     public void save() {
-        saveFilesForDirectory(itemDataDirectory);
-        saveFilesForDirectory(upgradeDataDirectory);
+        for (HItem item : items.values()) {
+            if (!item.needsSave()) {
+                continue;
+            }
+            File target = item.getOriginalFile();
+            if (target == null) {
+                File namespace = new File(itemDataDirectory, item.getKey().getNamespace());
+                target = new File(namespace, item.getKey().getPath() + ".yml");
+            }
+            item.save(target);
+        }
     }
 
     private void loadFilesForDirectory(File directory) {
@@ -145,7 +155,7 @@ public class HItemLibrary {
             return;
         }
         boolean isUpgradeDirectory = directory.equals(upgradeDataDirectory);
-        Hephaestus.INSTANCE.getLogger().info("Loading namespace: " + directory.getName());
+        Hephaestus.INSTANCE.getLogger().fine("Loading namespace: " + directory.getName());
         for (File file : directory.listFiles()) {
             if (file.isDirectory()) {
                 loadFilesForDirectory(file);
@@ -176,33 +186,6 @@ public class HItemLibrary {
                     e.printStackTrace();
                 }
             }
-        }
-    }
-
-    private void saveFilesForDirectory(File directory) {
-        if (directory == null) {
-            directory.mkdirs();
-        }
-        boolean isUpgradeDirectory = directory.equals(upgradeDataDirectory);
-        if (isUpgradeDirectory) {
-            return;
-        }
-        for (HItem item : items.values()) {
-            File targetFile;
-
-            if (item.getOriginalFile() != null) {
-                targetFile = item.getOriginalFile();
-                if (targetFile.getParentFile() != null) {
-                    targetFile.getParentFile().mkdirs();
-                }
-            } else {
-                // For programmatically created items, use the namespace/path structure
-                File subDirectory = new File(directory, item.getKey().getNamespace());
-                subDirectory.mkdirs();
-                targetFile = new File(subDirectory, item.getKey().getPath() + ".yml");
-            }
-
-            item.save(targetFile);
         }
     }
 

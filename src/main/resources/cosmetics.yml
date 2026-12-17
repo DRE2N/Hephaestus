@@ -8,3 +8,38 @@ gilded_blade:
   items:
     - erethon:basic_sword
   unlocked-by-default: true
+lanternsong:
+  name: { en: "Lanternsong", de: "Laternenlied" }
+  model: erethon:wardrobe/lanternsong
+  items:
+    - erethon:basic_sword
+    - erethon:copper_sword
+    - erethon:iron_sword
+    - erethon:steel_sword
+    - erethon:mithril_sword
+    - erethon:titanium_sword
+    - erethon:adamantite_sword
+  unlocked-by-default: true
+veilfeather:
+  name: { en: "Veilfeather", de: "Schleierfeder" }
+  model: erethon:wardrobe/veilfeather
+  items:
+    - erethon:basic_shortsword
+    - erethon:copper_shortsword
+    - erethon:iron_shortsword
+    - erethon:steel_shortsword
+    - erethon:mithril_shortsword
+    - erethon:titanium_shortsword
+    - erethon:adamantite_shortsword
+  unlocked-by-default: true
+shardfall:
+  name: { en: "Shardfall", de: "Splitterschlag" }
+  model: erethon:wardrobe/shardfall
+  items:
+    - erethon:copper_battle_axe
+    - erethon:iron_battle_axe
+    - erethon:steel_battle_axe
+    - erethon:mithril_battle_axe
+    - erethon:titanium_battle_axe
+    - erethon:adamantite_battle_axe
+  unlocked-by-default: true

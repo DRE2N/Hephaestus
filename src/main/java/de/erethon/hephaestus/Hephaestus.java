@@ -23,6 +23,7 @@ import de.erethon.hephaestus.listeners.CraftingListener;
 import de.erethon.hephaestus.listeners.EquipmentListener;
 import de.erethon.hephaestus.listeners.HListener;
 import de.erethon.hephaestus.listeners.ItemInteractionOverrideListener;
+import de.erethon.hephaestus.listeners.StarterGearListener;
 import de.erethon.hephaestus.shops.ShopDatabaseManager;
 import de.erethon.hephaestus.shops.ShopManager;
 import de.erethon.hephaestus.shops.commands.ShopCommand;
@@ -113,6 +114,7 @@ public final class Hephaestus extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(itemListener, this);
         Bukkit.getPluginManager().registerEvents(blockLibrary, this);
         Bukkit.getPluginManager().registerEvents(equipmentListener, this);
+        Bukkit.getPluginManager().registerEvents(new StarterGearListener(this), this);
         itemLibrary.load();
         blockLibrary.loadSilkDrops(this);
 
@@ -157,6 +159,9 @@ public final class Hephaestus extends JavaPlugin {
     public void onDisable() {
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();
+        }
+        if (translationManager != null) {
+            translationManager.close();
         }
         itemLibrary.save();
         if (webAuctionHouseServer != null) {

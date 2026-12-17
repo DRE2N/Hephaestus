@@ -1,0 +1,15 @@
+{
+  "namespace": "hephaestus_ui",
+  "fontId": "wardrobe",
+  "html": "wardrobe.html",
+  "width": 432,
+  "height": 306,
+  "dialogScale": "two-thirds",
+  "renderScale": 4,
+  "bodyFontSize": 16,
+  "bodyFontOversample": 4,
+  "bodyFont": "assets/AlegreyaSans-Medium.ttf",
+  "bodyFontLicense": "assets/OFL-AlegreyaSans.txt",
+  "packVersion": [97, 1],
+  "pages": [{"id": "wardrobe"}]
+}

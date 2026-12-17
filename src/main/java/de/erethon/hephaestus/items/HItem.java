@@ -49,6 +49,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -105,6 +108,7 @@ public class HItem {
     private final Set<SpellData> rightClickSpells = new HashSet<>();
 
     private YamlConfiguration config = null;
+    private boolean needsSave;
 
     public HItem(File file) {
         this.file = file;
@@ -120,6 +124,7 @@ public class HItem {
         this.baseItem = baseItem;
         this.patch = sanitizePatch(patch == null ? DataComponentPatch.EMPTY : patch);
         this.file = null;
+        needsSave = true;
     }
 
     public void registerInteractAction(HItemInteractAction action) {
@@ -351,6 +356,7 @@ public class HItem {
      */
     public void setBlockData(BlockData blockData) {
         this.blockData = blockData;
+        needsSave = true;
         plugin.getBlockLibrary().register(this, blockData);
     }
 
@@ -616,14 +622,27 @@ public class HItem {
             }
         }
 
+        int currentVersion = SharedConstants.getCurrentVersion().dataVersion().version();
         if (config.contains("patch")) {
             try {
-                patch = deserialize(config.getString("patch"));
+                JsonObject encoded = JsonParser.parseString(config.getString("patch")).getAsJsonObject();
+                int version = componentVersion(encoded);
+                patch = deserialize(encoded, version, currentVersion);
                 patch = sanitizePatch(patch);
+                needsSave = version < currentVersion;
             } catch (Exception e) {
                 plugin.getLogger().warning("Error loading patch for item " + key + ": " + e.getMessage() + ", Data: " + config.getString("patch"));
                 return;
             }
+        } else {
+            needsSave = true;
+        }
+        // The vanilla snapshot is generated from the registry and can be rebuilt if unreadable.
+        try {
+            String vanilla = config.getString("vanilla");
+            needsSave |= vanilla == null || componentVersion(JsonParser.parseString(vanilla).getAsJsonObject()) < currentVersion;
+        } catch (RuntimeException invalidSnapshot) {
+            needsSave = true;
         }
 
         if (config.contains("placedBlockData")) {
@@ -757,7 +776,7 @@ public class HItem {
 
                     if (!levelModifiers.isEmpty()) {
                         baseAttributeDefinitions.put(fullKey, levelModifiers);
-                        plugin.getLogger().info("Loaded base attribute " + fullKey + " with " + levelModifiers.size() + " level definitions for item " + key);
+                        plugin.getLogger().fine("Loaded base attribute " + fullKey + " with " + levelModifiers.size() + " level definitions for item " + key);
                     }
                 }
             }
@@ -765,7 +784,7 @@ public class HItem {
 
         levelWeights = HRandom.loadWeights(config, "random.level");
         if (!levelWeights.isEmpty()) {
-            plugin.getLogger().info("Loaded " + levelWeights.size() + " level weights for item " + key);
+            plugin.getLogger().fine("Loaded " + levelWeights.size() + " level weights for item " + key);
         }
         // Load level-specific rarity and slot weights
         if (config.contains("random.rarity")) {
@@ -809,7 +828,7 @@ public class HItem {
                     plugin.getLogger().warning("Spell not found: " + spell + " for item " + key);
                 }
             }
-            plugin.getLogger().info("Loaded " + rightClickSpells.size() + " right-click spells for item " + key);
+            plugin.getLogger().fine("Loaded " + rightClickSpells.size() + " right-click spells for item " + key);
         }
         if (config.contains("interactions")) {
             interactionSettings = ItemInteractionSettings.deserialize(config.getConfigurationSection("interactions"));
@@ -817,6 +836,10 @@ public class HItem {
         if (patch == null) {
             patch = DataComponentPatch.EMPTY;
         }
+    }
+
+    boolean needsSave() {
+        return needsSave;
     }
 
     public void save(File file) {
@@ -862,14 +885,24 @@ public class HItem {
                     "Components here will override vanilla components."));
         } catch (Exception e) {
             plugin.getLogger().warning("Error saving patch for item " + key + ": " + e.getMessage() + ", Data: " + patch + ", Default: " + baseItem.components());
+            return;
         }
         if (blockData != null) {
             config.set("placedBlockData", blockData.getAsString());
         }
         try {
-            config.save(file);
+            Path target = file.toPath().toAbsolutePath();
+            Files.createDirectories(target.getParent());
+            Path temporary = Files.createTempFile(target.getParent(), ".hephaestus-", ".tmp");
+            try {
+                config.save(temporary.toFile());
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            needsSave = false;
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            plugin.getLogger().warning("Could not save item " + key + " to " + file + ": " + e.getMessage());
         }
     }
 
@@ -901,9 +934,20 @@ public class HItem {
 
     public static DataComponentPatch deserialize(String string) {
         JsonObject element = JsonParser.parseString(string).getAsJsonObject();
-        int dataVersion = element.get("DataVersion").getAsInt();
-        int currentVersion = SharedConstants.getCurrentVersion().dataVersion().version();
-        element = (JsonObject) MinecraftServer.getServer().getFixerUpper().update(References.DATA_COMPONENTS, new Dynamic(JsonOps.INSTANCE, element), dataVersion, currentVersion).getValue();
+        return deserialize(element, componentVersion(element), SharedConstants.getCurrentVersion().dataVersion().version());
+    }
+
+    private static int componentVersion(JsonObject element) {
+        return element.has("DataVersion") ? element.get("DataVersion").getAsInt() : -1;
+    }
+
+    private static DataComponentPatch deserialize(JsonObject element, int dataVersion, int currentVersion) {
+        if (dataVersion > currentVersion) {
+            throw new IllegalArgumentException("Component patch requires newer Minecraft data version " + dataVersion);
+        }
+        if (dataVersion >= 0 && dataVersion < currentVersion) {
+            element = (JsonObject) MinecraftServer.getServer().getFixerUpper().update(References.DATA_COMPONENTS, new Dynamic(JsonOps.INSTANCE, element), dataVersion, currentVersion).getValue();
+        }
         RegistryOps<JsonElement> ops = CraftRegistry.getMinecraftRegistry().createSerializationContext(JsonOps.INSTANCE);
         element.remove("DataVersion"); // This is not a component, so we can't deserialize it
         return DataComponentPatch.CODEC.decode(ops, element).getOrThrow().getFirst();

@@ -27,7 +27,14 @@ java {
 
 val papyrusVersion = "26.3-SNAPSHOT"
 
+val rheaRuntime by configurations.creating {
+    isTransitive = false
+}
+configurations.compileOnly { extendsFrom(rheaRuntime) }
+configurations.testRuntimeOnly { extendsFrom(rheaRuntime) }
+
 dependencies {
+    rheaRuntime("de.erethon.rhea:Rhea:0.1.0-SNAPSHOT")
     paperweight.devBundle("de.erethon.papyrus", papyrusVersion) { isChanging = true}
     compileOnly("de.erethon.hecate:Hecate:1.3-SNAPSHOT")
     compileOnly("de.erethon.tyche:Tyche:1.0-SNAPSHOT")
@@ -35,6 +42,53 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+val rheaCompiler = file("../Rhea/compiler")
+val rheaSource = layout.buildDirectory.dir("rhea-source")
+val rheaOutput = layout.buildDirectory.dir("rhea")
+
+val prepareRheaSource by tasks.registering(Sync::class) {
+    from("src/main/rhea")
+    into(rheaSource)
+}
+
+val installRheaCompiler by tasks.registering(Exec::class) {
+    workingDir = rheaCompiler
+    inputs.files(rheaCompiler.resolve("package.json"), rheaCompiler.resolve("package-lock.json"))
+    outputs.dir(rheaCompiler.resolve("node_modules"))
+    commandLine(if (System.getProperty("os.name").startsWith("Windows")) "npm.cmd" else "npm", "ci")
+}
+
+val installRheaBrowser by tasks.registering(Exec::class) {
+    dependsOn(installRheaCompiler)
+    workingDir = rheaCompiler
+    commandLine("node", "node_modules/playwright/cli.js", "install", "chromium")
+}
+
+val compileRhea by tasks.registering(Exec::class) {
+    dependsOn(prepareRheaSource, installRheaBrowser)
+    workingDir = rheaCompiler
+    inputs.files(rheaCompiler.resolve("compile.mjs"), rheaCompiler.resolve("json-comments.mjs"))
+    inputs.dir(rheaSource)
+    outputs.dir(rheaOutput)
+    commandLine("node", "compile.mjs", "--source", rheaSource.get().asFile.absolutePath,
+        "--output", rheaOutput.get().asFile.absolutePath)
+}
+
+val verifyRhea by tasks.registering(Exec::class) {
+    dependsOn(compileRhea)
+    workingDir = rheaCompiler
+    commandLine("node", "verify.mjs", rheaOutput.get().asFile.absolutePath, "1")
+}
+
+val rheaPackFragment by tasks.registering(Zip::class) {
+    dependsOn(verifyRhea)
+    archiveFileName.set("hephaestus-wardrobe-pack.zip")
+    from(rheaOutput.map { it.dir("pack") })
+    from("src/wardrobe")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 tasks.withType<Test>().configureEach {
@@ -83,7 +137,9 @@ tasks {
         options.release.set(25)
     }
     processResources {
-        dependsOn(buildWebAuctionHouse)
+        dependsOn(buildWebAuctionHouse, rheaPackFragment)
+        from(rheaOutput.map { it.dir("templates") }) { into("rhea/templates") }
+        from(rheaPackFragment.flatMap { it.archiveFile }) { into("rhea") }
         filteringCharset = Charsets.UTF_8.name()
     }
 
@@ -99,6 +155,7 @@ tasks {
     }
 
     jar {
+        from({ rheaRuntime.map { zipTree(it) } }) { include("de/erethon/rhea/**", "META-INF/LICENSE") }
         manifest {
             attributes(
                 "paperweight-mappings-namespace" to "mojang"

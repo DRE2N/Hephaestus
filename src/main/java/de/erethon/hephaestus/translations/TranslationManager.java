@@ -38,6 +38,13 @@ public class TranslationManager {
         }
     }
 
+    public void close() {
+        if (translationSourceAdded) {
+            GlobalTranslator.translator().removeSource(translationRegistry);
+            translationSourceAdded = false;
+        }
+    }
+
     private void loadTranslations() {
         loadTranslationFile("english.yml", "translations_en.yml", Locale.US);
         loadTranslationFile("german.yml", "translations_de.yml", Locale.GERMANY);
@@ -60,12 +67,15 @@ public class TranslationManager {
 
         config = YamlConfiguration.loadConfiguration(translationFile);
 
-        InputStream defaultStream = plugin.getResource(fileName);
-        if (defaultStream != null) {
-            YamlConfiguration defaultConfig = YamlConfiguration.loadConfiguration(
-                new InputStreamReader(defaultStream, StandardCharsets.UTF_8)
-            );
-            config.setDefaults(defaultConfig);
+        try (InputStream defaultStream = plugin.getResource(fileName)) {
+            if (defaultStream != null) {
+                YamlConfiguration defaultConfig = YamlConfiguration.loadConfiguration(
+                        new InputStreamReader(defaultStream, StandardCharsets.UTF_8));
+                config.setDefaults(defaultConfig);
+                config.options().copyDefaults(true);
+            }
+        } catch (IOException exception) {
+            plugin.getLogger().warning("Could not read bundled translations from " + fileName + ": " + exception.getMessage());
         }
 
         registerTranslationsFromConfig(config, "", locale);

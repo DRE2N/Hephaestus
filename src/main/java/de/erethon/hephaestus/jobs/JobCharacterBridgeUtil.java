@@ -1,5 +1,7 @@
 package de.erethon.hephaestus.jobs;
 
+import de.erethon.hecate.hint.Hint;
+import de.erethon.hecate.hint.Hints;
 import de.erethon.hecate.Hecate;
 import de.erethon.hecate.data.DatabaseManager;
 import de.erethon.hecate.data.HCharacter;
@@ -40,11 +42,15 @@ public class JobCharacterBridgeUtil {
         return LevelUtil.getJobLevel((characterJob.character()));
     }
 
-    public static void grantJobExperience(CharacterJob characterJob, long amount) {
+    /** Grants experience for work done, including bonuses. @return the amount that was granted */
+    public static long grantJobExperience(CharacterJob characterJob, long amount) {
         if (characterJob == null) {
-            return;
+            return 0;
         }
-        LevelUtil.giveJobXp(characterJob.character(), amount);
+        long boosted = JobBoosts.experience(characterJob.character().getPlayer(), characterJob.job().getId(), amount);
+        LevelUtil.giveJobXp(characterJob.character(), boosted);
+        Hints.show(characterJob.character().getPlayer(), Hint.JOB);
+        return boosted;
     }
 
     public static CompletableFuture<Boolean> setCharacterJob(Player player, String jobId) {

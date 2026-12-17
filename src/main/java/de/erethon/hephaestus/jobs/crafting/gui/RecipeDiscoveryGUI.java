@@ -268,7 +268,7 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
             }
 
             if (totalXp > 0) {
-                JobCharacterBridgeUtil.grantJobExperience(characterJob, totalXp);
+                totalXp = JobCharacterBridgeUtil.grantJobExperience(characterJob, totalXp);
                 player.sendMessage(Component.text("+" + totalXp + " job experience!", NamedTextColor.AQUA));
             }
 

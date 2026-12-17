@@ -1,5 +1,7 @@
 package de.erethon.hephaestus.listeners;
 
+import de.erethon.hecate.hint.Hint;
+import de.erethon.hecate.hint.Hints;
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import de.erethon.hecate.Hecate;
 import de.erethon.hecate.classes.HClass;
@@ -208,6 +210,7 @@ public class EquipmentListener implements Listener {
         int itemLevel = stack.getItemLevel();
         if (itemLevel > characterLevel) {
             sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
+            Hints.show(player, Hint.ITEM_REQUIREMENT);
             return false;
         }
         return true;
@@ -254,6 +257,7 @@ public class EquipmentListener implements Listener {
         }
         if (!canUse) {
             sendMessageIfNotRecently(player, "<red>Your archetype or discipline cannot use this item!");
+            Hints.show(player, Hint.ITEM_REQUIREMENT);
         }
         return canEquipLevel(player, stack, hCharacter) && canUse;
     }

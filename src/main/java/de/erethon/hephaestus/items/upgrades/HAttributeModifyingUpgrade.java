@@ -38,7 +38,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
         var valueTag = new net.minecraft.nbt.CompoundTag();
         for (Map.Entry<Holder<Attribute>, Map<Integer, Map<double[], Integer>>> entry : attributeModifiers.entrySet()) {
             Map<Integer, Map<double[], Integer>> perLevel = entry.getValue();
-            Hephaestus.INSTANCE.getLogger().info("Processing attribute, perLevel keys: " + perLevel.keySet());
+            Hephaestus.INSTANCE.getLogger().fine("Processing attribute, perLevel keys: " + perLevel.keySet());
             Map<double[], Integer> levelModifiers = perLevel.get(itemLevel);
             if (levelModifiers == null) {
                 // find nearest lower level definition
@@ -72,7 +72,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
     @Override
     public YamlConfiguration load(File file) {
         YamlConfiguration config = super.load(file);
-        Hephaestus.INSTANCE.getLogger().info("Loading upgrade from file: " + file.getName());
+        Hephaestus.INSTANCE.getLogger().fine("Loading upgrade from file: " + file.getName());
         if (!config.contains("attributes")) {
             Hephaestus.INSTANCE.getLogger().warning("No 'attributes' section found in " + file.getName());
             return config;
@@ -84,7 +84,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
         }
         Hephaestus.INSTANCE.getLogger().info("Found attributes section with keys: " + attributesRoot.getKeys(false));
         for (String attrKey : attributesRoot.getKeys(false)) {
-            Hephaestus.INSTANCE.getLogger().info("Processing attribute key: " + attrKey);
+            Hephaestus.INSTANCE.getLogger().fine("Processing attribute key: " + attrKey);
             org.bukkit.attribute.Attribute bukkitAttribute;
             try {
                 bukkitAttribute = Registry.ATTRIBUTE.get(new NamespacedKey("minecraft", attrKey.toLowerCase()));
@@ -96,7 +96,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 Hephaestus.INSTANCE.getLogger().warning("Null attribute key: " + attrKey + " in " + file.getName());
                 continue;
             }
-            Hephaestus.INSTANCE.getLogger().info("Successfully resolved attribute: " + bukkitAttribute.getKey());
+            Hephaestus.INSTANCE.getLogger().fine("Successfully resolved attribute: " + bukkitAttribute.getKey());
             Holder<Attribute> attribute = CraftAttribute.bukkitToMinecraftHolder(bukkitAttribute);
             Map<Integer, Map<double[], Integer>> levelModifiers = new HashMap<>();
             ConfigurationSection perAttribute = attributesRoot.getConfigurationSection(attrKey);
@@ -104,7 +104,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 Hephaestus.INSTANCE.getLogger().warning("No config section for attribute: " + attrKey);
                 continue;
             }
-            Hephaestus.INSTANCE.getLogger().info("Found level keys for " + attrKey + ": " + perAttribute.getKeys(false));
+            Hephaestus.INSTANCE.getLogger().fine("Found level keys for " + attrKey + ": " + perAttribute.getKeys(false));
             for (String levelKey : perAttribute.getKeys(false)) {
                 int level;
                 try { level = Integer.parseInt(levelKey); } catch (NumberFormatException ex) {
@@ -128,13 +128,13 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
 
                             if (weight > 0 && max >= min) {
                                 rangeWeights.put(new double[]{min, max}, weight);
-                                Hephaestus.INSTANCE.getLogger().info("Added range: [" + min + ", " + max + "] = " + weight);
+                                Hephaestus.INSTANCE.getLogger().fine("Added range: [" + min + ", " + max + "] = " + weight);
                             }
                         }
                     }
                     if (!rangeWeights.isEmpty()) {
                         levelModifiers.put(level, rangeWeights);
-                        Hephaestus.INSTANCE.getLogger().info("Added " + rangeWeights.size() + " ranges for level " + level);
+                        Hephaestus.INSTANCE.getLogger().fine("Added " + rangeWeights.size() + " ranges for level " + level);
                     }
                     continue;
                 }
@@ -154,7 +154,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                         if (weight > 0) {
                             // Convert discrete value to a tiny range for backwards compatibility
                             weights.put(new double[]{val, val}, weight);
-                            Hephaestus.INSTANCE.getLogger().info("Added discrete value as range: [" + val + ", " + val + "] = " + weight);
+                            Hephaestus.INSTANCE.getLogger().fine("Added discrete value as range: [" + val + ", " + val + "] = " + weight);
                         }
                     } catch (NumberFormatException ignored) {
                         Hephaestus.INSTANCE.getLogger().warning("Invalid value key: " + valueKey);
@@ -162,12 +162,12 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 }
                 if (!weights.isEmpty()) {
                     levelModifiers.put(level, weights);
-                    Hephaestus.INSTANCE.getLogger().info("Added " + weights.size() + " ranges for level " + level);
+                    Hephaestus.INSTANCE.getLogger().fine("Added " + weights.size() + " ranges for level " + level);
                 }
             }
             if (!levelModifiers.isEmpty()) {
                 attributeModifiers.put(attribute, levelModifiers);
-                Hephaestus.INSTANCE.getLogger().info("Successfully loaded attribute " + attrKey + " with " + levelModifiers.size() + " levels");
+                Hephaestus.INSTANCE.getLogger().fine("Successfully loaded attribute " + attrKey + " with " + levelModifiers.size() + " levels");
             }
         }
         Hephaestus.INSTANCE.getLogger().info("Finished loading. Total attributes loaded: " + attributeModifiers.size());

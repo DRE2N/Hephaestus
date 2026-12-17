@@ -5,6 +5,7 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.events.HJobCraftItemEvent;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HItemUtil;
+import de.erethon.hephaestus.jobs.JobBoosts;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.JobRecipe;
 import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
@@ -628,11 +629,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
      * - 20 items: ~5.4x base time (instead of 20x)
      */
     private int calculateTotalCraftingTime(int baseTime, int quantity) {
-        if (quantity <= 1) {
-            return baseTime;
-        }
-        double multiplier = 1.0 + (Math.log(quantity) / Math.log(2));
-        return (int) Math.ceil(baseTime * multiplier);
+        double multiplier = quantity <= 1 ? 1 : 1.0 + (Math.log(quantity) / Math.log(2));
+        return JobBoosts.craftingTime(player, selectedRecipe.getJobId(), (int) Math.ceil(baseTime * multiplier));
     }
 
     private void startCrafting() {
@@ -857,9 +855,9 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
             progressManager.getCraftCount(character.getCharacterID(), recipe.getId())
                     .thenCompose(craftCount -> {
                         // Calculate XP for the total quantity crafted
-                        long totalXp = IntStream.range(0, completedQuantity).mapToLong(i -> recipe.calculateExperience(craftCount + i)).sum();
+                        long recipeXp = IntStream.range(0, completedQuantity).mapToLong(i -> recipe.calculateExperience(craftCount + i)).sum();
 
-                        JobCharacterBridgeUtil.grantJobExperience(characterJob, totalXp);
+                        long totalXp = JobCharacterBridgeUtil.grantJobExperience(characterJob, recipeXp);
 
                         // Record the craft count increase
                         return progressManager.recordCraftMultiple(character.getCharacterID(), recipe.getId(), completedQuantity)

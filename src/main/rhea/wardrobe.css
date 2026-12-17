@@ -1,0 +1,25 @@
+@font-face { font-family: Alegreya; src: url('assets/AlegreyaSans-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: Alegreya; src: url('assets/AlegreyaSans-Bold.ttf'); font-weight: 700; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+#rhea-page { position: relative; width: 432px; height: 306px; overflow: hidden; color: #f1ece2;
+  font: 16px/18px Alegreya, sans-serif; background: url('assets/paint-backdrop.png') 0 0 / 100% 100%; }
+.crest { position: absolute; left: 14px; top: 12px; width: 28px; height: 28px; }
+h1 { position: absolute; left: 50px; top: 7px; width: 180px; height: 27px; margin: 0; font-size: 23px; line-height: 27px; color: #fff; }
+.equipped { position: absolute; left: 50px; top: 34px; width: 330px; height: 18px; margin: 0; font-size: 15px; color: #c3c9c8; }
+
+.appearances { position: absolute; left: 14px; right: 14px; top: 72px; display: grid; grid-auto-rows: 30px; gap: 6px; }
+.appearance { position: relative; cursor: pointer; background: url('assets/paint-row-1.png') center / 100% 100% no-repeat; }
+.appearance:nth-child(even) { background-image: url('assets/paint-row-2.png'); }
+.appearance > span { position: absolute; top: 0; height: 28px; align-content: center; }
+.appearance > span:first-child { left: 15px; width: 252px; }
+.appearance > span:last-child { right: 22px; width: 104px; text-align: right; }
+
+footer { position: absolute; left: 14px; right: 14px; top: 261px; height: 32px; }
+footer > div { position: absolute; top: 0; height: 32px; cursor: pointer; background: url('assets/paint-button-small.png') center / 100% 100% no-repeat; }
+footer span { position: absolute; top: 0; height: 30px; text-align: center; align-content: center; font-weight: 700; }
+footer > div > span { left: 4px; right: 7px; }
+footer .reset { left: 0; width: 190px; background-image: url('assets/paint-button.png'); }
+footer .arrow { left: 220px; width: 60px; }
+footer .arrow:last-child { left: 344px; }
+footer .page { left: 283px; width: 58px; font-weight: 400; }

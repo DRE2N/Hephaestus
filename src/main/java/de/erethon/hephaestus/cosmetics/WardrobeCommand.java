@@ -1,7 +1,5 @@
 package de.erethon.hephaestus.cosmetics;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -37,32 +35,20 @@ final class WardrobeCommand extends Command {
         }
         try {
             if (args.length == 2 && action.equals("preview")) {
-                wardrobe.preview(player, args[1]);
+                wardrobe.preview(player, args[1], 0);
             } else if (args.length == 2 && action.equals("apply")) {
                 wardrobe.apply(player, args[1], null);
             } else if (args.length == 1 && action.equals("reset")) {
                 wardrobe.reset(player);
             } else if (args.length <= 1 && action.equals("list")) {
-                showList(player);
+                wardrobe.show(player);
             } else {
-                player.sendMessage(message("usage"));
+                player.sendMessage(message(player, "usage"));
             }
         } catch (IOException exception) {
             wardrobe.reportFailure(player, exception);
         }
         return true;
-    }
-
-    private void showList(Player player) throws IOException {
-        var available = wardrobe.available(player);
-        player.sendMessage(message("usage"));
-        if (available.isEmpty()) {
-            player.sendMessage(message("empty"));
-        }
-        for (CosmeticDefinition cosmetic : available) {
-            player.sendMessage(message("entry", Component.translatable(cosmetic.nameKey()))
-                    .clickEvent(ClickEvent.runCommand("/wardrobe preview " + cosmetic.id())));
-        }
     }
 
     private void changeGrant(CommandSender sender, String action, String[] args) {
