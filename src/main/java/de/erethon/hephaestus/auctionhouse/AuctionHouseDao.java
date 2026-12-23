@@ -127,9 +127,6 @@ public interface AuctionHouseDao {
     @RegisterConstructorMapper(SellOrder.class)
     Optional<SellOrder> getSellOrderById(@Bind("orderId") long orderId);
 
-    @SqlUpdate("DELETE FROM ah_sell_orders WHERE id = :orderId")
-    void cancelSellOrder(@Bind("orderId") long orderId);
-
     @SqlUpdate("""
         UPDATE ah_sell_orders
         SET quantity = :quantity
@@ -194,9 +191,6 @@ public interface AuctionHouseDao {
     @RegisterConstructorMapper(BuyOrder.class)
     Optional<BuyOrder> getBuyOrderById(@Bind("orderId") long orderId);
 
-    @SqlUpdate("DELETE FROM ah_buy_orders WHERE id = :orderId")
-    void cancelBuyOrder(@Bind("orderId") long orderId);
-
     @SqlUpdate("""
         UPDATE ah_buy_orders
         SET quantity = :quantity
@@ -235,13 +229,6 @@ public interface AuctionHouseDao {
     @RegisterConstructorMapper(CollectableItem.class)
     List<CollectableItem> getCollectableItems(@Bind("playerUuid") UUID playerUuid);
 
-    @SqlUpdate("""
-        UPDATE ah_collectable_items
-        SET collected = TRUE
-        WHERE id IN (<itemIds>)
-        """)
-    void markItemsCollected(@BindList("itemIds") List<Long> itemIds);
-
     // Collectable Money
     @SqlUpdate("""
         INSERT INTO ah_collectable_money (player_uuid, amount, updated_at)
@@ -262,11 +249,62 @@ public interface AuctionHouseDao {
         """)
     long getCollectableMoney(@Bind("playerUuid") UUID playerUuid);
 
+    // Trades. The rows stay locked until the transaction ends, so nothing can be sold or collected twice.
+
+    @SqlQuery("SELECT * FROM ah_sell_orders WHERE id = :orderId FOR UPDATE")
+    @RegisterConstructorMapper(SellOrder.class)
+    Optional<SellOrder> lockSellOrder(@Bind("orderId") long orderId);
+
+    @SqlQuery("SELECT * FROM ah_buy_orders WHERE id = :orderId FOR UPDATE")
+    @RegisterConstructorMapper(BuyOrder.class)
+    Optional<BuyOrder> lockBuyOrder(@Bind("orderId") long orderId);
+
+    @SqlQuery("""
+        SELECT * FROM ah_sell_orders
+        WHERE item_id = :itemId AND upgrades = :upgrades AND price_per_unit <= :price AND seller_uuid <> :buyer
+        ORDER BY price_per_unit ASC, created_at ASC
+        LIMIT 1 FOR UPDATE
+        """)
+    @RegisterConstructorMapper(SellOrder.class)
+    Optional<SellOrder> lockCheapestSellOrder(@Bind("itemId") String itemId, @Bind("upgrades") String upgrades,
+                                              @Bind("price") int price, @Bind("buyer") UUID buyer);
+
+    @SqlQuery("""
+        SELECT * FROM ah_buy_orders
+        WHERE item_id = :itemId AND upgrades = :upgrades AND price_per_unit >= :price AND buyer_uuid <> :seller
+        ORDER BY price_per_unit DESC, created_at ASC
+        LIMIT 1 FOR UPDATE
+        """)
+    @RegisterConstructorMapper(BuyOrder.class)
+    Optional<BuyOrder> lockHighestBuyOrder(@Bind("itemId") String itemId, @Bind("upgrades") String upgrades,
+                                           @Bind("price") int price, @Bind("seller") UUID seller);
+
+    @SqlUpdate("DELETE FROM ah_sell_orders WHERE id = :orderId")
+    void deleteSellOrder(@Bind("orderId") long orderId);
+
+    @SqlUpdate("DELETE FROM ah_buy_orders WHERE id = :orderId")
+    void deleteBuyOrder(@Bind("orderId") long orderId);
+
+    @SqlQuery("""
+        SELECT * FROM ah_sell_orders
+        WHERE item_id = :itemId
+        ORDER BY price_per_unit ASC, created_at ASC
+        """)
+    @RegisterConstructorMapper(SellOrder.class)
+    List<SellOrder> getListings(@Bind("itemId") String itemId);
+
     @SqlUpdate("""
-        UPDATE ah_collectable_money
-        SET amount = 0, updated_at = CURRENT_TIMESTAMP
+        UPDATE ah_collectable_items SET collected = :collected
+        WHERE id = :id AND player_uuid = :playerUuid AND collected <> :collected
+        """)
+    int setCollected(@Bind("id") long id, @Bind("playerUuid") UUID playerUuid, @Bind("collected") boolean collected);
+
+    @SqlQuery("SELECT amount FROM ah_collectable_money WHERE player_uuid = :playerUuid FOR UPDATE")
+    Optional<Long> lockCollectableMoney(@Bind("playerUuid") UUID playerUuid);
+
+    @SqlUpdate("""
+        UPDATE ah_collectable_money SET amount = 0, updated_at = CURRENT_TIMESTAMP
         WHERE player_uuid = :playerUuid
         """)
-    void markMoneyCollected(@Bind("playerUuid") UUID playerUuid);
+    void clearCollectableMoney(@Bind("playerUuid") UUID playerUuid);
 }
-

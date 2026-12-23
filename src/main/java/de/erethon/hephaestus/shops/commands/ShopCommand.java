@@ -3,7 +3,7 @@ package de.erethon.hephaestus.shops.commands;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.shops.Shop;
 import de.erethon.hephaestus.shops.ShopManager;
-import de.erethon.hephaestus.shops.gui.ShopGUI;
+import de.erethon.hephaestus.shops.gui.ShopMenu;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -84,7 +84,7 @@ public class ShopCommand extends Command {
         }
 
         // Open shop for player
-        new ShopGUI(plugin, target, shop).open();
+        new ShopMenu(plugin, target, shop).open();
 
         sender.sendMessage(Component.text("Opened shop '" + shop.getDisplayName() + "' for " + target.getName(), NamedTextColor.GREEN));
         target.sendMessage(Component.text("Welcome to " + shop.getDisplayName() + "!", NamedTextColor.GOLD));

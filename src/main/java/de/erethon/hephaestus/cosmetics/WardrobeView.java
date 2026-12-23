@@ -56,7 +56,7 @@ final class WardrobeView {
             dialog.slot("next", message(player, "next"))
                     .action("nav:next", clicked -> run(clicked, () -> show(clicked, page + 1)));
         }
-        dialog.show(player);
+        dialog.route("wardrobe", clicked -> run(clicked, () -> show(clicked, page))).show(player);
     }
 
     private void run(Player player, ViewAction action) {

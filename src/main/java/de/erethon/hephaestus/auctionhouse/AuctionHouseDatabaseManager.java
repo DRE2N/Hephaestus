@@ -45,13 +45,6 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
     }
 
     // Sell Orders
-    public CompletableFuture<Long> createSellOrder(UUID sellerUuid, String itemId, String upgrades, byte[] itemData, int quantity, int pricePerUnit) {
-        return queryAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            return dao.createSellOrder(sellerUuid, itemId, upgrades, itemData, quantity, pricePerUnit);
-        });
-    }
-
     public CompletableFuture<Optional<SellOrder>> getBestSellOrder(String itemId, String upgrades) {
         return queryAsync(handle -> {
             AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
@@ -73,20 +66,6 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
         });
     }
 
-    public CompletableFuture<Boolean> cancelSellOrder(long orderId) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.cancelSellOrder(orderId);
-        }).thenApply(v -> true);
-    }
-
-    public CompletableFuture<Boolean> updateSellOrderQuantity(long orderId, int newQuantity) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.updateSellOrderQuantity(orderId, newQuantity);
-        }).thenApply(v -> true);
-    }
-
     public CompletableFuture<List<SellOrder>> getPlayerSellOrders(UUID playerUuid) {
         return queryAsync(handle -> {
             AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
@@ -102,46 +81,11 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
     }
 
     // Buy Orders
-    public CompletableFuture<Long> createBuyOrder(UUID buyerUuid, String itemId, String upgrades, int quantity, int pricePerUnit) {
-        return queryAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            return dao.createBuyOrder(buyerUuid, itemId, upgrades, quantity, pricePerUnit);
-        });
-    }
-
-    public CompletableFuture<Optional<BuyOrder>> getBestBuyOrder(String itemId, String upgrades) {
-        return queryAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            return dao.getBestBuyOrder(itemId, upgrades);
-        });
-    }
-
     public CompletableFuture<List<BuyOrder>> getBuyOrders(String itemId, String upgrades) {
         return queryAsync(handle -> {
             AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
             return dao.getBuyOrders(itemId, upgrades);
         });
-    }
-
-    public CompletableFuture<Optional<BuyOrder>> getBuyOrderById(long orderId) {
-        return queryAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            return dao.getBuyOrderById(orderId);
-        });
-    }
-
-    public CompletableFuture<Boolean> cancelBuyOrder(long orderId) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.cancelBuyOrder(orderId);
-        }).thenApply(v -> true);
-    }
-
-    public CompletableFuture<Boolean> updateBuyOrderQuantity(long orderId, int newQuantity) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.updateBuyOrderQuantity(orderId, newQuantity);
-        }).thenApply(v -> true);
     }
 
     public CompletableFuture<List<BuyOrder>> getPlayerBuyOrders(UUID playerUuid) {
@@ -166,13 +110,6 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
         });
     }
 
-    public CompletableFuture<Void> markItemsCollected(List<Long> itemIds) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.markItemsCollected(itemIds);
-        });
-    }
-
     // Collectable Money
     public CompletableFuture<Void> addCollectableMoney(UUID playerUuid, long amount) {
         return executeAsync(handle -> {
@@ -188,11 +125,132 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
         });
     }
 
-    public CompletableFuture<Void> markMoneyCollected(UUID playerUuid) {
-        return executeAsync(handle -> {
+    public CompletableFuture<List<SellOrder>> getListings(String itemId) {
+        return queryAsync(handle -> handle.attach(AuctionHouseDao.class).getListings(itemId));
+    }
+
+    // Trades: each one is a single transaction
+
+    /** Moves items from a sell order to the buyer and their price to the seller, or changes nothing if they are gone. */
+    CompletableFuture<Boolean> takeFromSellOrder(long orderId, UUID buyer, int quantity) {
+        return transactionAsync(handle -> {
             AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
-            dao.markMoneyCollected(playerUuid);
+            Optional<SellOrder> order = dao.lockSellOrder(orderId);
+            if (order.isEmpty() || order.get().quantity() < quantity) {
+                return false;
+            }
+            take(dao, order.get(), buyer, quantity);
+            return true;
+        });
+    }
+
+    /**
+     * Sells to the buy orders that pay enough, best first, and lists what is left.
+     *
+     * @return the new order, or empty if everything was sold
+     */
+    CompletableFuture<Optional<Long>> sell(UUID seller, String itemId, String upgrades, byte[] itemData, int quantity, int price) {
+        return transactionAsync(handle -> {
+            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+            int left = quantity;
+            long earned = 0;
+            Optional<BuyOrder> best;
+            while (left > 0 && (best = dao.lockHighestBuyOrder(itemId, upgrades, price, seller)).isPresent()) {
+                BuyOrder order = best.get();
+                int sold = Math.min(left, order.quantity());
+                dao.addCollectableItem(order.buyerUuid(), itemId, upgrades, itemData, sold);
+                if (sold == order.quantity()) {
+                    dao.deleteBuyOrder(order.id());
+                } else {
+                    dao.updateBuyOrderQuantity(order.id(), order.quantity() - sold);
+                }
+                earned += (long) sold * order.pricePerUnit();
+                left -= sold;
+            }
+            if (earned > 0) {
+                dao.addCollectableMoney(seller, earned);
+            }
+            return left == 0 ? Optional.<Long>empty()
+                    : Optional.of(dao.createSellOrder(seller, itemId, upgrades, itemData, left, price));
+        });
+    }
+
+    /**
+     * Buys from the sell orders that are cheap enough and leaves an order for the rest. The buyer has already
+     * paid the full price; what the sellers wanted less goes to their collection.
+     *
+     * @return the new order, or empty if everything was bought
+     */
+    CompletableFuture<Optional<Long>> order(UUID buyer, String itemId, String upgrades, int quantity, int price) {
+        return transactionAsync(handle -> {
+            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+            int left = quantity;
+            long saved = 0;
+            Optional<SellOrder> best;
+            while (left > 0 && (best = dao.lockCheapestSellOrder(itemId, upgrades, price, buyer)).isPresent()) {
+                SellOrder order = best.get();
+                int bought = Math.min(left, order.quantity());
+                take(dao, order, buyer, bought);
+                saved += (long) bought * (price - order.pricePerUnit());
+                left -= bought;
+            }
+            if (saved > 0) {
+                dao.addCollectableMoney(buyer, saved);
+            }
+            return left == 0 ? Optional.<Long>empty() : Optional.of(dao.createBuyOrder(buyer, itemId, upgrades, left, price));
+        });
+    }
+
+    private static void take(AuctionHouseDao dao, SellOrder order, UUID buyer, int quantity) {
+        if (quantity == order.quantity()) {
+            dao.deleteSellOrder(order.id());
+        } else {
+            dao.updateSellOrderQuantity(order.id(), order.quantity() - quantity);
+        }
+        dao.addCollectableItem(buyer, order.itemId(), order.upgrades(), order.itemData(), quantity);
+        dao.addCollectableMoney(order.sellerUuid(), (long) quantity * order.pricePerUnit());
+    }
+
+    /** Puts the unsold items into the seller's collection. */
+    CompletableFuture<Boolean> cancelSellOrder(UUID seller, long orderId) {
+        return transactionAsync(handle -> {
+            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+            Optional<SellOrder> order = dao.lockSellOrder(orderId).filter(found -> found.sellerUuid().equals(seller));
+            order.ifPresent(found -> {
+                dao.deleteSellOrder(orderId);
+                dao.addCollectableItem(seller, found.itemId(), found.upgrades(), found.itemData(), found.quantity());
+            });
+            return order.isPresent();
+        });
+    }
+
+    /** Puts the unspent money into the buyer's collection. */
+    CompletableFuture<Boolean> cancelBuyOrder(UUID buyer, long orderId) {
+        return transactionAsync(handle -> {
+            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+            Optional<BuyOrder> order = dao.lockBuyOrder(orderId).filter(found -> found.buyerUuid().equals(buyer));
+            order.ifPresent(found -> {
+                dao.deleteBuyOrder(orderId);
+                dao.addCollectableMoney(buyer, found.getTotalPrice());
+            });
+            return order.isPresent();
+        });
+    }
+
+    /** @return true if this call changed it, so only one of several clicks gets the item */
+    CompletableFuture<Boolean> setCollected(UUID player, long id, boolean collected) {
+        return transactionAsync(handle -> handle.attach(AuctionHouseDao.class).setCollected(id, player, collected) > 0);
+    }
+
+    /** Empties the money in the collection and returns how much it was. */
+    CompletableFuture<Long> takeCollectableMoney(UUID player) {
+        return transactionAsync(handle -> {
+            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+            long amount = dao.lockCollectableMoney(player).orElse(0L);
+            if (amount > 0) {
+                dao.clearCollectableMoney(player);
+            }
+            return amount;
         });
     }
 }
-

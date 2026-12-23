@@ -15,15 +15,12 @@ import de.erethon.hephaestus.auctionhouse.BuyOrder;
 import de.erethon.hephaestus.auctionhouse.SellOrder;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
-import de.erethon.tyche.TychePlugin;
-import de.erethon.tyche.models.OwnerType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.CustomData;
-import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.ByteArrayInputStream;
@@ -191,26 +188,8 @@ public class WebAuctionHouseServer {
     }
 
     private void handleInstantBuy(HttpExchange exchange, UUID playerId, String itemId, String upgrades, int quantity) throws IOException {
-        if (!Bukkit.getPluginManager().isPluginEnabled("Tyche")) {
-            sendJson(exchange, 503, Map.of("success", false, "message", "Economy service is not available"));
-            return;
-        }
-        Optional<SellOrder> order = plugin.getAuctionHouseDatabaseManager().getBestSellOrder(itemId, upgrades).join();
-        if (order.isEmpty()) {
-            sendJson(exchange, 404, Map.of("success", false, "message", "No sell orders available"));
-            return;
-        }
-        long totalCost = (long) Math.min(quantity, order.get().quantity()) * order.get().pricePerUnit();
-        long balance = TychePlugin.getEconomyService().getBalance(playerId, OwnerType.PLAYER, "herone").join();
-        if (balance < totalCost) {
-            sendJson(exchange, 400, Map.of("success", false, "message", "Insufficient funds"));
-            return;
-        }
-        TychePlugin.getEconomyService().withdraw(playerId, OwnerType.PLAYER, "herone", totalCost, "Web auction house purchase", playerId).join();
+        // Charges the player itself
         var result = plugin.getAuctionHouseManager().instantBuy(playerId, itemId, upgrades, quantity).join();
-        if (!result.success()) {
-            TychePlugin.getEconomyService().deposit(playerId, OwnerType.PLAYER, "herone", totalCost, "Refund for failed web auction house purchase", playerId).join();
-        }
         sendJson(exchange, result.success() ? 200 : 409, result);
     }
 

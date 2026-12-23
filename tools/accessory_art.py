@@ -16,6 +16,7 @@ W, H = 176, 168
 COLUMNS, ROWS = 4, 3
 ASSETS = Path("src/wardrobe/assets/hephaestus")
 PAINT = Path("src/main/rhea/assets/paint-backdrop.png")
+ARROW = Path("src/main/rhea/assets/paint-back.png")
 GOLD, GOLD_DARK, GOLD_LIGHT = (196, 152, 74), (104, 76, 36), (244, 214, 140)
 # The client writes "Inventory" in this colour below the slots. A strip in the same colour hides it.
 LABEL = (0x40, 0x40, 0x40)
@@ -129,11 +130,20 @@ def main():
         silhouette(kind).save(ASSETS / f"textures/item/accessory/{kind}_empty.png", optimize=True)
         write(ASSETS / f"items/accessory/{kind}_empty.json", {"model": {"type": "minecraft:model", "model": f"hephaestus:item/accessory/{kind}_empty"}})
         write(ASSETS / f"models/item/accessory/{kind}_empty.json", {"parent": "minecraft:item/generated", "textures": {"layer0": f"hephaestus:item/accessory/{kind}_empty"}})
+    # The arrow of the menu pages, centred on a square.
+    painted = Image.open(ARROW).convert("RGBA")
+    arrow = Image.new("RGBA", (painted.width, painted.width))
+    arrow.paste(painted, (0, (painted.width - painted.height) // 2))
+    arrow = arrow.resize((64, 64), Image.LANCZOS)
+    arrow.save(ASSETS / "textures/item/accessory/back.png", optimize=True)
+    write(ASSETS / "items/accessory/back.json", {"model": {"type": "minecraft:model", "model": "hephaestus:item/accessory/back"}})
+    write(ASSETS / "models/item/accessory/back.json", {"parent": "minecraft:item/generated", "textures": {"layer0": "hephaestus:item/accessory/back"}})
     if len(sys.argv) > 1:
         preview = image.convert("RGBA")
         for kind, places in (("necklace", (NECKLACE,)), ("ring", RINGS)):
             for x, y in places:
                 preview.alpha_composite(silhouette(kind), (px(x), px(y)))
+        preview.alpha_composite(arrow, (px(8), px(18)))
         preview.save(sys.argv[1])
 
 

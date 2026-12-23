@@ -18,7 +18,7 @@ S = 4  # texels per GUI pixel
 W, H = 176, 222
 COLUMNS, ROWS = 4, 6
 ASSETS = Path("src/wardrobe/assets/hephaestus")
-RHEA = Path("src/main/rhea/assets")
+RHEA = Path(__file__).resolve().parent.parent / "src/main/rhea/assets"
 # The client writes "Inventory" in this colour below the slots. A stroke in the same colour hides it.
 LABEL = (0x40, 0x40, 0x40)
 INK = (12, 17, 20)
@@ -333,6 +333,33 @@ def icon(name):
         draw.line([(104, 42), (106, 108), (50, 206), (206, 206), (150, 108), (152, 42)], fill=255, width=24, joint="curve")
         draw.line((84, 42, 172, 42), fill=255, width=22)
         shape([(88, 152), (168, 152), (198, 204), (58, 204)])
+    elif kind == "browse":  # magnifying glass
+        draw.ellipse((40, 40, 168, 168), outline=255, width=30)
+        draw.line((150, 150, 212, 212), fill=255, width=36)
+    elif kind == "coin":
+        draw.ellipse((38, 38, 218, 218), fill=255)
+        draw.ellipse((66, 66, 190, 190), outline=0, width=12)
+        shape([(128, 88), (160, 128), (128, 168), (96, 128)])
+        draw.polygon([(128, 88), (160, 128), (128, 168), (96, 128)], fill=0)
+    elif kind == "sell":  # price tag
+        shape([(40, 48), (136, 44), (218, 128), (132, 214), (42, 136)])
+        draw.ellipse((68, 72, 104, 108), fill=0)
+    elif kind == "orders":  # written page
+        shape([(56, 34), (204, 38), (200, 222), (52, 218)])
+        for y in (76, 114, 152):
+            draw.line((82, y, 174, y + 2), fill=0, width=16)
+    elif kind == "collection":  # chest
+        shape([(36, 110), (54, 58), (202, 58), (220, 110)])
+        shape([(36, 124), (220, 124), (214, 206), (42, 206)])
+        draw.rectangle((112, 98, 144, 150), fill=0)
+        draw.rectangle((120, 106, 136, 142), fill=255)
+    elif kind == "filter":  # funnel
+        shape([(36, 48), (220, 48), (150, 134), (148, 216), (108, 194), (106, 134)])
+    elif kind == "swap":
+        shape([(40, 92), (150, 88), (150, 48), (220, 104), (150, 152), (150, 120), (40, 122)])
+        shape([(216, 176), (106, 180), (106, 216), (36, 168), (106, 116), (106, 148), (216, 146)])
+    elif kind == "confirm":
+        draw.line([(46, 136), (106, 194), (212, 64)], fill=255, width=40, joint="curve")
     elif kind == "unknown":
         colour = (170, 164, 150)
         draw.arc((74, 34, 182, 142), 165, 85, fill=255, width=32)
@@ -708,4 +735,5 @@ def preview(panels, icons, scene, strikes, folder):
         sheet.save(folder / "crafting_frames.png")
 
 
-main()
+if __name__ == "__main__":
+    main()

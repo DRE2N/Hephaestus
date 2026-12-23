@@ -3,7 +3,7 @@ package de.erethon.hephaestus.integration.qxl;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.shops.Shop;
 import de.erethon.hephaestus.shops.ShopManager;
-import de.erethon.hephaestus.shops.gui.ShopGUI;
+import de.erethon.hephaestus.shops.gui.ShopMenu;
 import de.erethon.questsxl.common.Quester;
 import de.erethon.questsxl.common.doc.QLoadableDoc;
 import de.erethon.questsxl.common.doc.QParamDoc;
@@ -51,7 +51,7 @@ public class OpenShopAction extends QBaseAction {
             plugin.getLogger().warning("QXL open_shop failed: unknown shop '" + shopId + "'");
             return;
         }
-        Bukkit.getScheduler().runTask(plugin, () -> new ShopGUI(plugin, qPlayer.getPlayer(), shop).open());
+        Bukkit.getScheduler().runTask(plugin, () -> new ShopMenu(plugin, qPlayer.getPlayer(), shop).open());
     }
 
     @Override

@@ -4,9 +4,12 @@
 html, body { margin: 0; background: transparent; }
 #rhea-page { position: relative; width: 432px; height: 306px; overflow: hidden; color: #f1ece2;
   font: 16px/18px Alegreya, sans-serif; background: url('assets/paint-backdrop.png') 0 0 / 100% 100%; }
-.crest { position: absolute; left: 14px; top: 12px; width: 28px; height: 28px; }
-h1 { position: absolute; left: 50px; top: 7px; width: 180px; height: 27px; margin: 0; font-size: 23px; line-height: 27px; color: #fff; }
-.equipped { position: absolute; left: 50px; top: 34px; width: 330px; height: 18px; margin: 0; font-size: 15px; color: #c3c9c8; }
+/* Leads back, or closes the page if it was opened directly. */
+.back { position: absolute; left: 13px; top: 12px; width: 28px; height: 28px; cursor: pointer;
+  background: url('assets/paint-back.png') center / 26px 20px no-repeat; }
+.crest { position: absolute; left: 45px; top: 12px; width: 28px; height: 28px; }
+h1 { position: absolute; left: 81px; top: 7px; width: 180px; height: 27px; margin: 0; font-size: 23px; line-height: 27px; color: #fff; }
+.equipped { position: absolute; left: 81px; top: 34px; width: 299px; height: 18px; margin: 0; font-size: 15px; color: #c3c9c8; }
 
 .appearances { position: absolute; left: 14px; right: 14px; top: 72px; display: grid; grid-auto-rows: 30px; gap: 6px; }
 .appearance { position: relative; cursor: pointer; background: url('assets/paint-row-1.png') center / 100% 100% no-repeat; }

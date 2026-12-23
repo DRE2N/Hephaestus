@@ -34,6 +34,8 @@ configurations.compileOnly { extendsFrom(rheaRuntime) }
 configurations.testRuntimeOnly { extendsFrom(rheaRuntime) }
 
 dependencies {
+    // First, because the Hecate jar brings an older copy of the same classes
+    compileOnly("de.erethon.rhea:Rhea:0.1.0-SNAPSHOT")
     rheaRuntime("de.erethon.rhea:Rhea:0.1.0-SNAPSHOT")
     paperweight.devBundle("de.erethon.papyrus", papyrusVersion) { isChanging = true}
     compileOnly("de.erethon.hecate:Hecate:1.3-SNAPSHOT")

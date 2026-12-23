@@ -5,6 +5,7 @@ import de.erethon.hecate.classes.Traitline;
 import de.erethon.hecate.data.HCharacter;
 import de.erethon.hecate.events.PlayerSelectedCharacterEvent;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.rhea.Rhea;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import net.kyori.adventure.text.Component;
@@ -52,12 +53,14 @@ public final class Accessories implements Listener {
     private static final String MODIFIER_PREFIX = "accessory/";
 
     private final Hephaestus plugin;
+    private final Rhea rhea;
     private final NamespacedKey storageKey;
     private final NamespacedKey characterKey;
 
     public Accessories(Hephaestus plugin) {
         this.plugin = plugin;
         this.storageKey = new NamespacedKey(plugin, "accessories");
+        this.rhea = new Rhea(plugin);
         this.characterKey = new NamespacedKey(plugin, "character");
     }
 
@@ -95,6 +98,7 @@ public final class Accessories implements Listener {
         menu.show(player, worn);
         player.closeDialog();
         player.openInventory(menu.getInventory());
+        rhea.enter(player, "accessories", this::open);
     }
 
     /** The current character, unless combat mode has replaced the hotbar with skills. */
@@ -128,6 +132,13 @@ public final class Accessories implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (event.getRawSlot() == AccessoryMenu.BACK_SLOT) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                closeMenu(player);
+                rhea.back(player);
+            });
+            return;
+        }
         HCharacter character = usableCharacter(player);
         if (character == null || !character.getCharacterID().equals(menu.character())) {
             plugin.getServer().getScheduler().runTask(plugin, () -> closeMenu(player));

@@ -40,6 +40,8 @@ final class AccessoryMenu implements InventoryHolder {
     private static final String PANEL = panel();
     private static final TextColor TITLE_COLOR = TextColor.color(0xF4D68C);
 
+    static final int BACK_SLOT = 0;
+
     private final UUID character;
     private final Inventory inventory;
 
@@ -51,7 +53,16 @@ final class AccessoryMenu implements InventoryHolder {
         this.inventory = Bukkit.createInventory(this, SIZE, title);
     }
 
+    private static ItemStack backButton(Player player) {
+        ItemStack icon = ItemStack.of(Material.PAPER);
+        icon.setData(DataComponentTypes.ITEM_MODEL, Key.key("hephaestus", "accessory/back"));
+        icon.setData(DataComponentTypes.CUSTOM_NAME, Accessories.message(player, "back")
+                .color(TITLE_COLOR).decoration(TextDecoration.ITALIC, false));
+        return icon;
+    }
+
     void show(Player player, Map<AccessorySlot, ItemStack> worn) {
+        inventory.setItem(BACK_SLOT, backButton(player));
         for (AccessorySlot slot : AccessorySlot.values()) {
             ItemStack item = worn.get(slot);
             inventory.setItem(slot.menuSlot(), item == null ? emptySlot(player, slot) : item.clone());
