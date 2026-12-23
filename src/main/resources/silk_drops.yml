@@ -2,6 +2,8 @@
 # A successful roll replaces their normal drops. Unlisted blocks stay vanilla.
 # Set a block's chance to override the default. Item IDs may be minecraft: or erethon:.
 defaultChance: 0.05
+# Share of saplings from leaves that are kept, for broken and decaying leaves. 1 is vanilla.
+saplingChance: 0.5
 blocks:
   'minecraft:glass': { item: 'minecraft:glass' }
   'minecraft:glass_pane': { item: 'minecraft:glass_pane' }

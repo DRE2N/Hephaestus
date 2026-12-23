@@ -16,7 +16,7 @@ plugins {
 }
 
 group = "de.erethon.hephaestus"
-version = "26.3-SNAPSHOT"
+version = "26.4.1-SNAPSHOT"
 description = "Items"
 
 java {
@@ -25,7 +25,7 @@ java {
     withJavadocJar()
 }
 
-val papyrusVersion = "26.3-SNAPSHOT"
+val papyrusVersion = "26.4.1-SNAPSHOT"
 
 val rheaRuntime by configurations.creating {
     isTransitive = false
@@ -128,7 +128,7 @@ tasks {
             project.buildDir.mkdir()
         }
         val f = File(project.buildDir, "server.jar");
-        uri("https://github.com/DRE2N/Papyrus/releases/download/latest/papyrus-paperclip-26.3.jar").toURL().openStream().use { it.copyTo(f.outputStream()) }
+        uri("https://github.com/DRE2N/Papyrus/releases/download/latest/papyrus-paperclip-26.4.1.jar").toURL().openStream().use { it.copyTo(f.outputStream()) }
         serverJar(f)
         runDirectory.set(file("C:\\Dev\\Erethon"))
     }

@@ -1,0 +1,40 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\uf801": -8,
+        "\uf802": -1,
+        "\uf803": -176,
+        "\uf804": 11
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "hephaestus:font/accessories_0.png",
+      "height": 56,
+      "ascent": 13,
+      "chars": [
+        "\ue000\ue001\ue002\ue003"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "hephaestus:font/accessories_1.png",
+      "height": 56,
+      "ascent": -43,
+      "chars": [
+        "\ue004\ue005\ue006\ue007"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "hephaestus:font/accessories_2.png",
+      "height": 56,
+      "ascent": -99,
+      "chars": [
+        "\ue008\ue009\ue00a\ue00b"
+      ]
+    }
+  ]
+}

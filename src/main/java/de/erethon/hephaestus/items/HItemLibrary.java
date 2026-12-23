@@ -15,8 +15,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 public class HItemLibrary {
+
+    private static final long SAVE_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(10);
 
     private final File itemDataDirectory;
     private final File upgradeDataDirectory;
@@ -129,6 +132,7 @@ public class HItemLibrary {
     }
 
     public void load() {
+        Hephaestus.INSTANCE.getLogger().info("Loading items...");
         loadFilesForDirectory(itemDataDirectory);
         save();
         Hephaestus.INSTANCE.getLogger().info("Loaded " + items.size() + " items.");
@@ -137,16 +141,25 @@ public class HItemLibrary {
     }
 
     public void save() {
-        for (HItem item : items.values()) {
-            if (!item.needsSave()) {
-                continue;
-            }
+        List<HItem> outdated = items.values().stream().filter(HItem::needsSave).toList();
+        if (outdated.isEmpty()) {
+            return;
+        }
+        Hephaestus.INSTANCE.getLogger().info("Saving " + outdated.size() + " new or outdated item files. After a Minecraft update this includes every item and can take a minute...");
+        long lastLog = System.nanoTime();
+        int saved = 0;
+        for (HItem item : outdated) {
             File target = item.getOriginalFile();
             if (target == null) {
                 File namespace = new File(itemDataDirectory, item.getKey().getNamespace());
                 target = new File(namespace, item.getKey().getPath() + ".yml");
             }
             item.save(target);
+            saved++;
+            if (System.nanoTime() - lastLog >= SAVE_LOG_INTERVAL_NANOS) {
+                lastLog = System.nanoTime();
+                Hephaestus.INSTANCE.getLogger().info("Saved " + saved + "/" + outdated.size() + " item files...");
+            }
         }
     }
 

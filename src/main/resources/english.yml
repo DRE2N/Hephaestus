@@ -1,6 +1,20 @@
 # English translations for Hephaestus
 # These translations will be loaded with the key prefix "hephaestus."
 
+accessories:
+  title: "Jewellery"
+  slot:
+    ring: "Ring"
+    necklace: "Necklace"
+    empty: "Place it here to gain its stats."
+  wrong_slot:
+    ring: "Only rings fit here."
+    necklace: "Only necklaces fit here."
+  level: "You need to be character level {0} to wear this."
+  discipline: "Your discipline cannot wear this."
+  character_required: "Choose a character and leave combat mode to change your jewellery."
+  unavailable: "Your jewellery is currently unavailable."
+
 wardrobe:
   usage: "Hold the item you want to preview. /wardrobe preview <appearance>, /wardrobe apply <appearance>, /wardrobe reset"
   title: "Wardrobe"

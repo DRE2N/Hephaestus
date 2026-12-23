@@ -1,5 +1,19 @@
 # German translations for Hephaestus
 
+accessories:
+  title: "Schmuck"
+  slot:
+    ring: "Ring"
+    necklace: "Halskette"
+    empty: "Hier angelegter Schmuck gibt dir seine Werte."
+  wrong_slot:
+    ring: "Hier passen nur Ringe."
+    necklace: "Hier passen nur Halsketten."
+  level: "Du musst Charakterlevel {0} sein, um das zu tragen."
+  discipline: "Deine Disziplin kann das nicht tragen."
+  character_required: "Wähle einen Charakter und verlasse den Kampfmodus, um deinen Schmuck zu wechseln."
+  unavailable: "Dein Schmuck ist gerade nicht verfügbar."
+
 wardrobe:
   usage: "Halte den Gegenstand für die Vorschau in der Haupthand. /wardrobe preview <Aussehen>, /wardrobe apply <Aussehen>, /wardrobe reset"
   title: "Garderobe"

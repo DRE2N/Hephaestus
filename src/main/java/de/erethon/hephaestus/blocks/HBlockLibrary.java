@@ -4,9 +4,11 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.BlockDropEntry;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -16,11 +18,15 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockDamageAbortEvent;
 import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.LeavesDecayEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -39,12 +45,18 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class HBlockLibrary implements Listener {
+
+    private static final double DEFAULT_SAPLING_CHANCE = 0.5;
 
     private final Map<HItem, BlockData> itemToBlock = new HashMap<>();
     private final Map<BlockData, HItem> blockToItem = new HashMap<>();
     private Map<Material, SilkDrop> silkDrops = Map.of();
+    private double saplingChance = DEFAULT_SAPLING_CHANCE;
+    private Block decayingLeaves;
+    private int decayTick;
 
     private record SilkDrop(String itemId, double chance) {}
 
@@ -53,7 +65,13 @@ public class HBlockLibrary implements Listener {
         if (!file.exists()) {
             plugin.saveResource("silk_drops.yml", false);
         }
-        silkDrops = parseSilkDrops(YamlConfiguration.loadConfiguration(file), plugin);
+        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
+        silkDrops = parseSilkDrops(config, plugin);
+        try {
+            saplingChance = readSaplingChance(config);
+        } catch (IllegalArgumentException exception) {
+            plugin.getLogger().warning(exception.getMessage());
+        }
         plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
     }
 
@@ -64,12 +82,19 @@ public class HBlockLibrary implements Listener {
         }
         YamlConfiguration config = new YamlConfiguration();
         config.load(file);
+        double newSaplingChance = readSaplingChance(config);
         silkDrops = parseSilkDrops(config, null);
+        saplingChance = newSaplingChance;
         plugin.getLogger().info("Loaded " + silkDrops.size() + " silk drop rules.");
     }
 
     public static void validateSilkDrops(ConfigurationSection config) {
         parseSilkDrops(config, null);
+        readSaplingChance(config);
+    }
+
+    private static double readSaplingChance(ConfigurationSection config) {
+        return BlockDropEntry.readChance(config, "saplingChance", DEFAULT_SAPLING_CHANCE, "Sapling chance");
     }
 
     private static Map<Material, SilkDrop> parseSilkDrops(ConfigurationSection config, Hephaestus startupPlugin) {
@@ -194,6 +219,9 @@ public class HBlockLibrary implements Listener {
         List<BlockDropEntry> applicableDrops = hItem == null ? List.of() : hItem.getApplicableDrops(toolTags);
 
         if (applicableDrops.isEmpty()) {
+            if (Tag.LEAVES.isTagged(event.getBlockState().getType())) {
+                event.getItems().removeIf(item -> rejectSapling(item.getItemStack()));
+            }
             SilkDrop silkDrop = silkDrops.get(event.getBlockState().getType());
             if (silkDrop != null && !toolItem.containsEnchantment(Enchantment.SILK_TOUCH)
                     && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < silkDrop.chance()) {
@@ -227,6 +255,40 @@ public class HBlockLibrary implements Listener {
                 event.getBlock().getWorld().dropItemNaturally(dropLocation, drop);
             }
         }
+    }
+
+    private boolean rejectSapling(ItemStack stack) {
+        return Tag.SAPLINGS.isTagged(stack.getType()) && ThreadLocalRandom.current().nextDouble() >= saplingChance;
+    }
+
+    /** Decaying leaves have no drop event. Their items spawn right after this one, in the same block. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    private void onLeavesDecay(LeavesDecayEvent event) {
+        decayingLeaves = event.getBlock();
+        decayTick = Bukkit.getCurrentTick();
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    private void onItemSpawn(ItemSpawnEvent event) {
+        if (decayingLeaves == null || decayTick != Bukkit.getCurrentTick() || event.getEntity().getThrower() != null
+                || !event.getLocation().getBlock().equals(decayingLeaves)) {
+            return;
+        }
+        if (rejectSapling(event.getEntity().getItemStack())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Copper keeps its look, builders pick the oxidation stage themselves. */
+    @EventHandler(ignoreCancelled = true)
+    private void onCopperOxidize(BlockFormEvent event) {
+        if (isCopper(event.getBlock().getType()) && isCopper(event.getNewState().getType())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private static boolean isCopper(Material material) {
+        return material.getKey().getKey().contains("copper") || material.getKey().getKey().contains("lightning_rod");
     }
 
     private ItemStack createDrop(String itemId, int amount) {

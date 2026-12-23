@@ -2,6 +2,7 @@ package de.erethon.hephaestus.integration.qxl;
 
 import de.erethon.questsxl.QuestsXL;
 import de.erethon.questsxl.common.QRegistries;
+import de.erethon.questsxl.listener.TutorialListener;
 import de.erethon.questsxl.player.QPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -16,6 +17,14 @@ public final class HephaestusQXLIntegration {
     public static void register() {
         QuestsXL qxl = QuestsXL.get();
         qxl.registerComponent(QRegistries.ACTIONS, "open_shop", OpenShopAction::new);
+        qxl.registerComponent(QRegistries.ACTIONS, "give_starter_weapon", GiveStarterWeaponAction::new);
+    }
+
+    /** Only call when QuestsXL is enabled. */
+    public static boolean isOnTutorialIsland(Player player) {
+        var location = player.getLocation();
+        return location.getWorld() != null
+                && TutorialListener.isInside(location.getWorld().getName(), location.getX(), location.getZ());
     }
 
     public static void updateCurrentJob(Player player, String jobId) {

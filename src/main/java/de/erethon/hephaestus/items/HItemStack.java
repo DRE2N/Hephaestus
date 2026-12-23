@@ -709,7 +709,7 @@ public class HItemStack {
         }
         stack.set(DataComponents.ATTRIBUTE_MODIFIERS, builder.build());
         // Hide the vanilla attribute tooltip since we render our own in the lore
-        TooltipDisplay tooltipDisplay = new TooltipDisplay(false, new ReferenceLinkedOpenHashSet<>()).withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true);
+        TooltipDisplay tooltipDisplay = new TooltipDisplay(true, false, new ReferenceLinkedOpenHashSet<>()).withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true);
         stack.set(DataComponents.TOOLTIP_DISPLAY, tooltipDisplay);
     }
 

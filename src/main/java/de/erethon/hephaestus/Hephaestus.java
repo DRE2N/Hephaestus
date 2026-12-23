@@ -6,6 +6,7 @@ import de.erethon.hephaestus.auctionhouse.AuctionHouseDatabaseManager;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.commands.AuctionHouseCommand;
 import de.erethon.hephaestus.blocks.HBlockLibrary;
+import de.erethon.hephaestus.accessories.Accessories;
 import de.erethon.hephaestus.cosmetics.CosmeticWardrobe;
 import de.erethon.hephaestus.crafting.VanillaRecipeManager;
 import de.erethon.hephaestus.integration.qxl.HephaestusQXLIntegration;
@@ -65,6 +66,7 @@ public final class Hephaestus extends JavaPlugin {
     private VanillaRecipeManager vanillaRecipeManager;
     private WebAuctionHouseServer webAuctionHouseServer;
     private CosmeticWardrobe cosmeticWardrobe;
+    private Accessories accessories;
 
     public Hephaestus(HItemLibrary itemLibrary) {
         super();
@@ -128,6 +130,9 @@ public final class Hephaestus extends JavaPlugin {
             getLogger().log(Level.SEVERE, "Could not load the wardrobe", exception);
         }
 
+        accessories = new Accessories(this);
+        accessories.enable();
+
         ItemInteractionOverrideListener interactionOverrideListener = new ItemInteractionOverrideListener(this);
         Bukkit.getPluginManager().registerEvents(interactionOverrideListener, this);
         interactionOverrideListener.registerSmeltingRecipes();
@@ -159,6 +164,9 @@ public final class Hephaestus extends JavaPlugin {
     public void onDisable() {
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();
+        }
+        if (accessories != null) {
+            accessories.close();
         }
         if (translationManager != null) {
             translationManager.close();

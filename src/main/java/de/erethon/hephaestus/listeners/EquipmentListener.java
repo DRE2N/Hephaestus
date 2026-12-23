@@ -9,6 +9,7 @@ import de.erethon.hecate.data.HCharacter;
 import de.erethon.hecate.data.HPlayer;
 import de.erethon.hecate.events.CombatModeReason;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.accessories.AccessorySlot;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.sets.EquipmentSet;
@@ -54,7 +55,8 @@ public class EquipmentListener implements Listener {
             return;
         }
         if (event.getSlotType() != InventoryType.SlotType.ARMOR) {
-            if (event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT) {
+            if ((event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT)
+                    && !AccessorySlot.isAccessory(event.getCurrentItem())) {
                 if (!canUse(event.getCurrentItem(), player, hCharacter) || !canEquipLevel(player, event.getCurrentItem(), hCharacter)) {
                     sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
                     event.setCancelled(true);
@@ -86,7 +88,7 @@ public class EquipmentListener implements Listener {
         if (!event.getAction().isRightClick()) {
             return;
         }
-        if (event.getHand() != EquipmentSlot.HAND) {
+        if (event.getHand() != EquipmentSlot.HAND || AccessorySlot.isAccessory(event.getItem())) {
             return;
         }
         Player player = event.getPlayer();
@@ -196,6 +198,10 @@ public class EquipmentListener implements Listener {
             return;
         }
         ItemStack item = event.getItemStack();
+        if (AccessorySlot.isAccessory(item)) {
+            event.setCancelled(true); // Only works in its own slot, not in the hand
+            return;
+        }
         if (!canUse(item, player, hCharacter) || !canEquipLevel(player, item, hCharacter)) {
             event.setCancelled(true);
         }
