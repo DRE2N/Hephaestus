@@ -78,6 +78,42 @@ job:
 
 # Crafting System
 crafting:
+  station:
+    title: "Herstellungsstation"
+    crafting: "In Arbeit: {0}"
+    craft: "{0}x herstellen"
+    quantity_shift: "Umschalt-Klick für 10er-Schritte"
+    any_of: "{0} (beliebig)"
+    page: "Seite {0} von {1}"
+    time_left: "Noch {0}s"
+    job_required: "Du brauchst einen Beruf, um Rezepte zu nutzen."
+    busy: "Du stellst bereits etwas her."
+    missing_ingredients: "Dir fehlen dafür Zutaten."
+    recipe_error: "Dieses Rezept ist falsch eingerichtet. Bitte sag dem Team Bescheid."
+    started: "Du beginnst mit der Herstellung: {0}x {1}."
+    interrupted: "Herstellung abgebrochen. Du hast deine Zutaten zurückbekommen."
+    finished: "Hergestellt: {0}x {1} (+{2} Berufserfahrung)."
+    recipe:
+      level: "Stufe {0}"
+      experience: "{0} Berufserfahrung"
+      time: "Dauert {0}s"
+      ingredients: "Zutaten"
+      one_of: "eines davon:"
+      select: "Klicke zum Auswählen"
+  discovery:
+    title: "Rezept-Entdeckung"
+    hint:
+      slots: "Lege die Zutaten in die Kreise."
+      stacks: "Stapel zählen mit ihrer ganzen Menge."
+      amount: "Lege mindestens so viel hinein, wie das Rezept braucht."
+    empty: "Lege zuerst Zutaten in die Kreise."
+    job_required: "Du brauchst einen Beruf, um Rezepte zu entdecken."
+    nothing: "Diese Zutaten ergeben kein Rezept."
+    too_few: "Diese Zutaten passen zusammen, aber du brauchst mehr davon."
+    found: "Rezept entdeckt: {0}"
+    known: "Dieses Rezept kennst du schon: {0}"
+    level: "Rezepte, für die deine Berufsstufe zu niedrig ist: {0}. Das nächste braucht Stufe {1}."
+    experience: "+{0} Berufserfahrung"
   gui:
     discovery:
       title: "Rezept-Entdeckung"

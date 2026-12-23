@@ -78,6 +78,42 @@ job:
 
 # Crafting System
 crafting:
+  station:
+    title: "Crafting Station"
+    crafting: "Forging {0}"
+    craft: "Craft {0}x"
+    quantity_shift: "Shift-click for steps of 10"
+    any_of: "{0} (any)"
+    page: "Page {0} of {1}"
+    time_left: "{0}s left"
+    job_required: "You need a job to use recipes."
+    busy: "You are already crafting something."
+    missing_ingredients: "You are missing ingredients for this."
+    recipe_error: "This recipe is set up incorrectly. Please tell the team."
+    started: "You start crafting {0}x {1}."
+    interrupted: "Crafting stopped. You got your ingredients back."
+    finished: "Crafted {0}x {1} (+{2} job experience)."
+    recipe:
+      level: "Level {0}"
+      experience: "{0} job experience"
+      time: "Takes {0}s"
+      ingredients: "Ingredients"
+      one_of: "one of:"
+      select: "Click to select"
+  discovery:
+    title: "Recipe Discovery"
+    hint:
+      slots: "Lay the ingredients in the circles."
+      stacks: "Stacks count with their full amount."
+      amount: "Lay down at least as much as the recipe needs."
+    empty: "Lay ingredients in the circles first."
+    job_required: "You need a job to discover recipes."
+    nothing: "These ingredients do not lead to a recipe."
+    too_few: "These ingredients belong together, but you need more of them."
+    found: "Recipe discovered: {0}"
+    known: "You already know this recipe: {0}"
+    level: "Recipes your job level is too low for: {0}. The next one needs level {1}."
+    experience: "+{0} job experience"
   gui:
     discovery:
       title: "Recipe Discovery"

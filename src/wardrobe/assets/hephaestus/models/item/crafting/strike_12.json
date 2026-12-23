@@ -1,0 +1,42 @@
+{
+  "gui_light": "front",
+  "textures": {
+    "picture": "hephaestus:item/crafting/strike_12"
+  },
+  "elements": [
+    {
+      "from": [
+        -7.5556,
+        5.5,
+        8
+      ],
+      "to": [
+        23.5556,
+        25.5,
+        8
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#picture"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "scale": [
+        3.6,
+        3.6,
+        3.6
+      ]
+    }
+  }
+}

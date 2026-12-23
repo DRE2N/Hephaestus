@@ -1,0 +1,42 @@
+{
+  "gui_light": "front",
+  "textures": {
+    "picture": "hephaestus:item/crafting/heat"
+  },
+  "elements": [
+    {
+      "from": [
+        6.0556,
+        6.6111,
+        8
+      ],
+      "to": [
+        10.6852,
+        9.3889,
+        8
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "south": {
+          "uv": [
+            0,
+            0,
+            5.3333,
+            16
+          ],
+          "texture": "#picture"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "scale": [
+        3.6,
+        3.6,
+        3.6
+      ]
+    }
+  }
+}

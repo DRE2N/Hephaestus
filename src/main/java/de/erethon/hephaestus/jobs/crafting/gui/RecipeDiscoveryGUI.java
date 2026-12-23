@@ -9,21 +9,21 @@ import de.erethon.hephaestus.jobs.crafting.JobRecipe;
 import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
 import de.erethon.hephaestus.jobs.crafting.RecipeManager;
 import de.erethon.hephaestus.jobs.crafting.RecipeResult;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,12 +37,12 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
     private final Player player;
     private final Inventory inventory;
 
-    private static final int[] DISCOVERY_SLOTS = {9, 11, 13, 15, 17};
-    private static final int[] SEPARATOR_SLOTS = {10, 12, 14, 16};
-    private static final int DISCOVER_BUTTON_SLOT = 22;
-    private static final int RESULT_SLOT = 34;
-    private static final int CLEAR_BUTTON_SLOT = 31;
-    private static final int CRAFTING_STATION_BUTTON_SLOT = 49;
+    // The five circles around the result
+    private static final int[] DISCOVERY_SLOTS = {4, 11, 15, 39, 41};
+    private static final int RESULT_SLOT = 22;
+    private static final int CRAFTING_STATION_BUTTON_SLOT = 45;
+    private static final int DISCOVER_BUTTON_SLOT = 49;
+    private static final int CLEAR_BUTTON_SLOT = 53;
 
     public RecipeDiscoveryGUI(Hephaestus plugin, Player player) {
         this.plugin = plugin;
@@ -50,82 +50,33 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         this.progressManager = plugin.getPlayerCraftingProgress();
         this.player = player;
         this.inventory = Bukkit.createInventory(this, 54,
-            Component.text("Recipe Discovery", NamedTextColor.DARK_PURPLE));
+            CraftingMenuStyle.discoveryTitle(CraftingMenuStyle.message(player, "discovery.title")));
 
         setupInterface();
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     private void setupInterface() {
-        ItemStack background = createGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
         for (int i = 0; i < 54; i++) {
-            if (!isDiscoverySlot(i) && !isSeparatorSlot(i) && i != DISCOVER_BUTTON_SLOT && i != RESULT_SLOT
-                && i != CLEAR_BUTTON_SLOT && i != CRAFTING_STATION_BUTTON_SLOT) {
-                inventory.setItem(i, background);
+            if (!isDiscoverySlot(i)) {
+                inventory.setItem(i, CraftingMenuStyle.picture("blank"));
             }
         }
-
-        ItemStack discoverButton = createTranslatableGuiItem(Material.BREWING_STAND,
-            Component.translatable("hephaestus.crafting.gui.discovery.discover.title"),
-            Component.translatable("hephaestus.crafting.gui.discovery.discover.lore1"),
-            Component.translatable("hephaestus.crafting.gui.discovery.discover.lore2"));
-        inventory.setItem(DISCOVER_BUTTON_SLOT, discoverButton);
-
-        ItemStack clearButton = createTranslatableGuiItem(Material.BARRIER,
-            Component.translatable("hephaestus.crafting.gui.discovery.clear.title"),
-            Component.translatable("hephaestus.crafting.gui.discovery.clear.lore"));
-        inventory.setItem(CLEAR_BUTTON_SLOT, clearButton);
-
-        ItemStack craftingButton = createTranslatableGuiItem(Material.CRAFTING_TABLE,
-            Component.translatable("hephaestus.crafting.gui.discovery.crafting.title"),
-            Component.translatable("hephaestus.crafting.gui.discovery.crafting.lore1"),
-            Component.translatable("hephaestus.crafting.gui.discovery.crafting.lore2"));
-        inventory.setItem(CRAFTING_STATION_BUTTON_SLOT, craftingButton);
-
-        ItemStack resultPlaceholder = createTranslatableGuiItem(Material.LIME_STAINED_GLASS_PANE,
-            Component.translatable("hephaestus.crafting.gui.discovery.result.title"),
-            Component.translatable("hephaestus.crafting.gui.discovery.result.lore"));
-        inventory.setItem(RESULT_SLOT, resultPlaceholder);
-
-        ItemStack separator = createGuiItem(Material.BLACK_STAINED_GLASS_PANE, " ");
-        for (int slot : SEPARATOR_SLOTS) {
-            inventory.setItem(slot, separator);
-        }
+        inventory.setItem(DISCOVER_BUTTON_SLOT, CraftingMenuStyle.icon("discover", message("gui.discovery.discover.title"),
+                message("discovery.hint.slots"), message("discovery.hint.stacks"), message("discovery.hint.amount")));
+        inventory.setItem(CLEAR_BUTTON_SLOT, CraftingMenuStyle.icon("clear", message("gui.discovery.clear.title"),
+                message("gui.discovery.clear.lore")));
+        inventory.setItem(CRAFTING_STATION_BUTTON_SLOT, CraftingMenuStyle.icon("station", message("gui.discovery.crafting.title"),
+                message("gui.discovery.crafting.lore1"), message("gui.discovery.crafting.lore2")));
+        setResultSlot(null);
     }
 
-    private ItemStack createGuiItem(Material material, String name, String... lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text(name, NamedTextColor.WHITE));
-
-        if (lore.length > 0) {
-            List<Component> loreComponents = new ArrayList<>();
-            for (String line : lore) {
-                loreComponents.add(Component.text(line, NamedTextColor.GRAY));
-            }
-            meta.lore(loreComponents);
-        }
-
-        item.setItemMeta(meta);
-        item.setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true).build());
-        return item;
+    private Component message(String key, Component... arguments) {
+        return CraftingMenuStyle.message(player, key, arguments);
     }
 
-    private ItemStack createTranslatableGuiItem(Material material, Component name, Component... lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(name.color(NamedTextColor.WHITE));
-
-        if (lore.length > 0) {
-            List<Component> loreComponents = new ArrayList<>();
-            for (Component line : lore) {
-                loreComponents.add(line.color(NamedTextColor.GRAY));
-            }
-            meta.lore(loreComponents);
-        }
-
-        item.setItemMeta(meta);
-        return item;
+    private void tell(NamedTextColor color, String key, Component... arguments) {
+        player.sendMessage(message(key, arguments).color(color));
     }
 
     @Override
@@ -151,18 +102,28 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
                 new CraftingStationGUI(plugin, player).open();
             } else if (slot == RESULT_SLOT) {
                 event.setCancelled(true);
-            } else if (isDiscoverySlot(slot)) {
-                Bukkit.getScheduler().runTaskLater(plugin, this::updateDiscoveryState, 1L);
-            } else {
+            } else if (!isDiscoverySlot(slot)) {
                 event.setCancelled(true);
             }
+        }
+        // Would collect matching items from the result slot too
+        if (event.getClick() == ClickType.DOUBLE_CLICK) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getInventory().equals(inventory)
+                && event.getRawSlots().stream().anyMatch(slot -> slot < 54 && !isDiscoverySlot(slot))) {
+            event.setCancelled(true);
         }
     }
 
     private void attemptDiscovery() {
         List<ItemStack> ingredients = getIngredients();
         if (ingredients.isEmpty()) {
-            player.sendMessage(Component.text("Place some ingredients in the discovery slots first!", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "discovery.empty");
             return;
         }
 
@@ -183,7 +144,7 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
 
         JobCharacterBridgeUtil.getCharacterJobRecord(player).thenAccept(characterJob -> {
             if (characterJob == null) {
-                runSync(() -> player.sendMessage(Component.text("You need a job to discover recipes!", NamedTextColor.RED)));
+                runSync(() -> tell(NamedTextColor.RED, "discovery.job_required"));
                 return;
             }
 
@@ -195,8 +156,9 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
 
             if (discoveredRecipes.isEmpty()) {
                 plugin.getLogger().info("No recipes discovered with these ingredients.");
+                boolean tooFew = recipeManager.needsMoreForDiscovery(jobId, ingredients);
                 runSync(() -> {
-                    player.sendMessage(Component.text("No recipe discovered with these ingredients.", NamedTextColor.YELLOW));
+                    tell(NamedTextColor.YELLOW, tooFew ? "discovery.too_few" : "discovery.nothing");
                     setResultSlot(null);
                 });
                 return;
@@ -258,18 +220,14 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
 
         // Send feedback to player
         if (!newlyDiscovered.isEmpty()) {
-            if (newlyDiscovered.size() == 1) {
-                player.sendMessage(Component.text("Recipe discovered: " + newlyDiscovered.get(0).getDisplayName(), NamedTextColor.GREEN));
-            } else {
-                player.sendMessage(Component.text("Discovered " + newlyDiscovered.size() + " recipes:", NamedTextColor.GREEN));
-                for (JobRecipe recipe : newlyDiscovered) {
-                    player.sendMessage(Component.text("  - " + recipe.getDisplayName(), NamedTextColor.GREEN));
-                }
+            for (JobRecipe recipe : newlyDiscovered) {
+                tell(NamedTextColor.GREEN, "discovery.found", Component.text(recipe.getDisplayName()));
             }
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.4f);
 
             if (totalXp > 0) {
                 totalXp = JobCharacterBridgeUtil.grantJobExperience(characterJob, totalXp);
-                player.sendMessage(Component.text("+" + totalXp + " job experience!", NamedTextColor.AQUA));
+                tell(NamedTextColor.AQUA, "discovery.experience", Component.text(totalXp));
             }
 
             // Show the first discovered recipe in the result slot
@@ -277,10 +235,8 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         }
 
         if (!alreadyKnown.isEmpty()) {
-            if (alreadyKnown.size() == 1) {
-                player.sendMessage(Component.text("You already know this recipe!", NamedTextColor.YELLOW));
-            } else {
-                player.sendMessage(Component.text("You already know " + alreadyKnown.size() + " of these recipes.", NamedTextColor.YELLOW));
+            for (JobRecipe recipe : alreadyKnown) {
+                tell(NamedTextColor.YELLOW, "discovery.known", Component.text(recipe.getDisplayName()));
             }
 
             // If no new recipes, show the first known recipe
@@ -290,12 +246,8 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         }
 
         if (!levelTooLow.isEmpty()) {
-            if (levelTooLow.size() == 1) {
-                player.sendMessage(Component.text("Your job level is too low for this recipe! Required: " +
-                    levelTooLow.get(0).getRequiredLevel(), NamedTextColor.RED));
-            } else {
-                player.sendMessage(Component.text(levelTooLow.size() + " recipes require a higher job level.", NamedTextColor.RED));
-            }
+            int level = levelTooLow.stream().mapToInt(JobRecipe::getRequiredLevel).min().orElseThrow();
+            tell(NamedTextColor.RED, "discovery.level", Component.text(levelTooLow.size()), Component.text(level));
         }
     }
 
@@ -316,21 +268,16 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
     }
 
     private void setResultSlot(ItemStack item) {
-        if (item == null) {
-            ItemStack placeholder = createGuiItem(Material.LIME_STAINED_GLASS_PANE, "Discovery Result",
-                "Discovered recipes will appear here");
-            inventory.setItem(RESULT_SLOT, placeholder);
-        } else {
-            inventory.setItem(RESULT_SLOT, item);
-        }
+        inventory.setItem(RESULT_SLOT, item != null ? item
+                : CraftingMenuStyle.icon("unknown", message("gui.discovery.result.title"), message("gui.discovery.result.lore")));
     }
 
     private void clearSlots() {
         for (int slot : DISCOVERY_SLOTS) {
             ItemStack current = inventory.getItem(slot);
             if (current != null) {
-                player.getInventory().addItem(current);
                 inventory.setItem(slot, null);
+                CraftingMenuStyle.give(player, current);
             }
         }
         setResultSlot(null);
@@ -347,9 +294,6 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         return ingredients;
     }
 
-    private void updateDiscoveryState() {
-    }
-
     private boolean isDiscoverySlot(int slot) {
         for (int discoverySlot : DISCOVERY_SLOTS) {
             if (slot == discoverySlot) {
@@ -359,22 +303,17 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
         return false;
     }
 
-    private boolean isSeparatorSlot(int slot) {
-        for (int separatorSlot : SEPARATOR_SLOTS) {
-            if (slot == separatorSlot) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getInventory().equals(inventory)) {
-            clearSlots();
-            InventoryClickEvent.getHandlerList().unregister(this);
-            InventoryCloseEvent.getHandlerList().unregister(this);
+            close();
         }
+    }
+
+    /** Gives back the ingredients. */
+    public void close() {
+        clearSlots();
+        HandlerList.unregisterAll(this);
     }
 
     public void open() {

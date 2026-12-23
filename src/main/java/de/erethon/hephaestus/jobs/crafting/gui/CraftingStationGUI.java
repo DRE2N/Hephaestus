@@ -13,8 +13,6 @@ import de.erethon.hephaestus.jobs.crafting.RecipeIngredient;
 import de.erethon.hephaestus.jobs.crafting.RecipeManager;
 import de.erethon.hephaestus.jobs.crafting.RecipeResult;
 import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ItemLore;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -26,18 +24,21 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 
 public class CraftingStationGUI implements InventoryHolder, Listener {
@@ -52,13 +53,18 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     private int currentPage = 0;
     private JobRecipe selectedRecipe = null;
     private int craftQuantity = 1;
-    private BukkitTask craftingTask = null;
 
     private JobRecipe currentlyCrafting = null;
     private RecipeResult craftingResult = null;
     private int craftingProgress = 0;
     private int totalCraftingTime = 0;
     private BukkitTask progressTask = null;
+    // Stays set once crafting starts: a new menu opens when the piece is finished
+    private boolean locked = false;
+    // Given back if the menu closes before the piece is finished
+    private final List<ItemStack> usedIngredients = new ArrayList<>();
+    private Component shownTitle;
+    private final String reopenedRecipeId;
 
     // Recipe display slots - 4 rows x 9 columns (36 slots total)
     private static final int[] ACTUAL_RECIPE_SLOTS = {
@@ -80,15 +86,29 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     private static final int PREV_PAGE_SLOT = 48;
     private static final int NEXT_PAGE_SLOT = 50;
 
+    // The forge is painted by items that are drawn larger than their slot. Later slots are drawn on top.
+    private static final int FORGE_SLOT = 13;
+    private static final int WORKPIECE_SLOT = 22;
+    private static final int HAMMER_SLOT = 31;
+    private static final int HEAT_SLOT = 51;
+    private static final int TICKS_PER_FRAME = 2;
+
     private static final int RECIPES_PER_PAGE = 36;
 
     public CraftingStationGUI(Hephaestus plugin, Player player) {
+        this(plugin, player, 0, null);
+    }
+
+    /** Opens the menu where the player left it. */
+    private CraftingStationGUI(Hephaestus plugin, Player player, int page, String recipeId) {
+        this.currentPage = page;
+        this.reopenedRecipeId = recipeId;
         this.plugin = plugin;
         this.recipeManager = plugin.getRecipeManager();
         this.progressManager = plugin.getPlayerCraftingProgress();
         this.player = player;
-        this.inventory = Bukkit.createInventory(this, 54,
-            Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
+        this.shownTitle = CraftingMenuStyle.stationTitle(message("station.title"), -1);
+        this.inventory = Bukkit.createInventory(this, 54, shownTitle);
 
         setupInterface();
         loadPlayerRecipes();
@@ -96,80 +116,60 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private void setupInterface() {
-        // Fill all slots with dummy items first
-        ItemStack dummy = getDummyItem();
-        for (int i = 0; i < 54; i++) {
-            inventory.setItem(i, dummy);
-        }
-
-        // Clear recipe display slots (top 4 rows)
-        for (int slot : ACTUAL_RECIPE_SLOTS) {
-            inventory.setItem(slot, null);
+        // Cover the slots between the buttons
+        for (int i = RECIPES_PER_PAGE; i < 54; i++) {
+            inventory.setItem(i, CraftingMenuStyle.picture("blank"));
         }
 
         setupDiscoveryButton();
         setupCraftButton();
         setupResultSlot();
         setupQuantityControls();
-        setupNavigationButtons();
+        updateNavigationButtons();
     }
 
-    private static ItemStack getDummyItem() {
-        ItemStack dummy = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        //dummy.setData(DataComponentTypes.ITEM_MODEL, NamespacedKey.minecraft("air"));
-        dummy.setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().hideTooltip(true));
-        return dummy;
+    private Component message(String key, Component... arguments) {
+        return CraftingMenuStyle.message(player, key, arguments);
+    }
+
+    private static Component number(Object value) {
+        return Component.text(String.valueOf(value));
+    }
+
+    private void tell(NamedTextColor color, String key, Component... arguments) {
+        player.sendMessage(message(key, arguments).color(color));
     }
 
     private void setupQuantityControls() {
-        // Decrease button
-        ItemStack decreaseButton = createTranslatableGuiItem(Material.RED_CONCRETE,
-            Component.translatable("hephaestus.crafting.gui.quantity.decrease.title"),
-            Component.translatable("hephaestus.crafting.gui.quantity.decrease.lore1"),
-            Component.translatable("hephaestus.crafting.gui.quantity.decrease.lore2"));
-        inventory.setItem(QUANTITY_DECREASE_SLOT, decreaseButton);
-
-        // Increase button
-        ItemStack increaseButton = createTranslatableGuiItem(Material.GREEN_CONCRETE,
-            Component.translatable("hephaestus.crafting.gui.quantity.increase.title"),
-            Component.translatable("hephaestus.crafting.gui.quantity.increase.lore1"),
-            Component.translatable("hephaestus.crafting.gui.quantity.increase.lore2"));
-        inventory.setItem(QUANTITY_INCREASE_SLOT, increaseButton);
-
+        inventory.setItem(QUANTITY_DECREASE_SLOT, CraftingMenuStyle.icon("minus", message("gui.quantity.decrease.title"),
+                message("gui.quantity.decrease.lore1"), message("gui.quantity.decrease.lore2"), message("station.quantity_shift")));
+        inventory.setItem(QUANTITY_INCREASE_SLOT, CraftingMenuStyle.icon("plus", message("gui.quantity.increase.title"),
+                message("gui.quantity.increase.lore1"), message("gui.quantity.increase.lore2"), message("station.quantity_shift")));
         updateQuantityDisplay();
     }
 
     private void updateQuantityDisplay() {
-        ItemStack quantityDisplay = new ItemStack(Material.PAPER, 1);
-        quantityDisplay.editMeta(meta -> {
-            meta.displayName(Component.translatable("hephaestus.crafting.gui.quantity.display.title",
-                Component.text(craftQuantity, NamedTextColor.YELLOW)).color(NamedTextColor.WHITE));
-
-            List<Component> lore = new ArrayList<>();
-            lore.add(Component.translatable("hephaestus.crafting.gui.quantity.display.lore1"));
-            if (selectedRecipe != null) {
-                lore.add(Component.text(""));
-                lore.add(Component.translatable("hephaestus.crafting.gui.quantity.display.total_ingredients"));
-                for (var ingredient : selectedRecipe.getIngredients()) {
-                    int totalNeeded = ingredient.getAmount() * craftQuantity;
-
-                    if (ingredient.isChoice()) {
-                        String choiceName = ingredient.getChoice().getChoiceId();
-                        lore.add(Component.text("• " + totalNeeded + "x " + choiceName + " (any)", NamedTextColor.GRAY));
-                    } else {
-                        String itemName = getItemDisplayName(ingredient.getItemId());
-                        lore.add(Component.text("• " + totalNeeded + "x " + itemName, NamedTextColor.GRAY));
-                    }
-                }
+        List<Component> lore = new ArrayList<>();
+        lore.add(message("gui.quantity.display.lore1"));
+        if (selectedRecipe != null) {
+            lore.add(Component.empty());
+            lore.add(message("gui.quantity.display.total_ingredients"));
+            for (var ingredient : selectedRecipe.getIngredients()) {
+                lore.add(Component.text("• " + ingredient.getAmount() * craftQuantity + "x ").append(ingredientName(ingredient)));
             }
-            meta.lore(lore);
-        });
-
-        // Use data component to show quantity visually
+        }
+        ItemStack quantityDisplay = CraftingMenuStyle.icon("quantity",
+                message("gui.quantity.display.title", number(craftQuantity)), lore);
+        // The stack size shows the quantity
         quantityDisplay.setData(DataComponentTypes.MAX_STACK_SIZE, Math.max(1, Math.min(99, craftQuantity)));
         quantityDisplay.setAmount(Math.max(1, Math.min(99, craftQuantity)));
-
         inventory.setItem(QUANTITY_DISPLAY_SLOT, quantityDisplay);
+    }
+
+    private Component ingredientName(RecipeIngredient ingredient) {
+        return ingredient.isChoice()
+                ? message("station.any_of", Component.text(ingredient.getChoice().getChoiceId()))
+                : Component.text(getItemDisplayName(ingredient.getItemId()));
     }
 
     /**
@@ -185,73 +185,23 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private void setupDiscoveryButton() {
-        ItemStack discoveryButton = createTranslatableGuiItem(Material.ENCHANTING_TABLE,
-            Component.translatable("hephaestus.crafting.gui.discovery.title"),
-            Component.translatable("hephaestus.crafting.gui.discovery.lore1"),
-            Component.translatable("hephaestus.crafting.gui.discovery.lore2"));
-        inventory.setItem(DISCOVERY_BUTTON_SLOT, discoveryButton);
+        inventory.setItem(DISCOVERY_BUTTON_SLOT, CraftingMenuStyle.icon("research", message("gui.discovery.title"),
+                message("gui.discovery.lore1"), message("gui.discovery.lore2")));
     }
 
     private void setupCraftButton() {
-        ItemStack craftButton = createTranslatableGuiItem(Material.ANVIL,
-            Component.translatable("hephaestus.crafting.gui.craft.title"),
-            Component.translatable("hephaestus.crafting.gui.craft.lore1"),
-            Component.translatable("hephaestus.crafting.gui.craft.lore2"));
-        inventory.setItem(CRAFT_BUTTON_SLOT, craftButton);
+        inventory.setItem(CRAFT_BUTTON_SLOT, CraftingMenuStyle.icon("craft_off", message("gui.craft.title"),
+                message("gui.craft.lore1"), message("gui.craft.lore2")));
     }
 
     private void setupResultSlot() {
-        ItemStack resultPlaceholder = createTranslatableGuiItem(Material.LIME_STAINED_GLASS_PANE,
-            Component.translatable("hephaestus.crafting.gui.result.title"),
-            Component.translatable("hephaestus.crafting.gui.result.lore"));
-        inventory.setItem(CRAFT_RESULT_SLOT, resultPlaceholder);
-    }
-
-    private void setupNavigationButtons() {
-        ItemStack prevButton = createTranslatableGuiItem(Material.ARROW, Component.translatable("hephaestus.crafting.gui.nav.previous"));
-        ItemStack nextButton = createTranslatableGuiItem(Material.ARROW, Component.translatable("hephaestus.crafting.gui.nav.next"));
-        inventory.setItem(PREV_PAGE_SLOT, prevButton);
-        inventory.setItem(NEXT_PAGE_SLOT, nextButton);
-    }
-
-    private ItemStack createGuiItem(Material material, String name, String... lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text(name, NamedTextColor.WHITE));
-
-        if (lore.length > 0) {
-            List<Component> loreComponents = new ArrayList<>();
-            for (String line : lore) {
-                loreComponents.add(Component.text(line, NamedTextColor.GRAY));
-            }
-            meta.lore(loreComponents);
-        }
-
-        item.setItemMeta(meta);
-        return item;
-    }
-
-    private ItemStack createTranslatableGuiItem(Material material, Component name, Component... lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(name.color(NamedTextColor.WHITE));
-
-        if (lore.length > 0) {
-            List<Component> loreComponents = new ArrayList<>();
-            for (Component line : lore) {
-                loreComponents.add(line.color(NamedTextColor.GRAY));
-            }
-            meta.lore(loreComponents);
-        }
-
-        item.setItemMeta(meta);
-        return item;
+        inventory.setItem(CRAFT_RESULT_SLOT, CraftingMenuStyle.icon("unknown", message("gui.result.title"), message("gui.result.lore")));
     }
 
     private void loadPlayerRecipes() {
         JobCharacterBridgeUtil.getCharacterJobRecord(player).thenAccept(characterJob -> {
             if (characterJob == null) {
-                runSync(() -> player.sendMessage(Component.text("You need a job to access recipes!", NamedTextColor.RED)));
+                runSync(() -> tell(NamedTextColor.RED, "station.job_required"));
                 return;
             }
 
@@ -274,10 +224,12 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
                     runSync(() -> {
                         availableRecipes = loadedRecipes;
-                        if (currentPage > Math.max(0, (availableRecipes.size() - 1) / RECIPES_PER_PAGE)) {
+                        if (currentPage > lastPage()) {
                             currentPage = 0;
                         }
                         updateRecipeDisplay();
+                        availableRecipes.stream().filter(recipe -> selectedRecipe == null && recipe.getId().equals(reopenedRecipeId))
+                                .findFirst().ifPresent(this::selectRecipe);
                     });
                 } catch (Exception e) {
                     plugin.getLogger().warning("Failed to load player recipes: " + e.getMessage());
@@ -305,14 +257,15 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                 inventory.setItem(ACTUAL_RECIPE_SLOTS[slotIndex], recipeItem);
             } catch (Exception e) {
                 plugin.getLogger().warning("Failed to create display item for recipe '" + recipe.getId() + "': " + e.getMessage());
-                ItemStack errorItem = createTranslatableGuiItem(Material.BARRIER,
+                ItemStack errorItem = CraftingMenuStyle.icon("clear",
                     Component.text(recipe.getId(), NamedTextColor.RED),
-                    Component.text("Configuration error - check server logs", NamedTextColor.GRAY));
+                    message("station.recipe_error"));
                 inventory.setItem(ACTUAL_RECIPE_SLOTS[slotIndex], errorItem);
             }
         }
 
         updateNavigationButtons();
+        refreshTitle();
     }
 
     private ItemStack createRecipeDisplayItem(JobRecipe recipe) {
@@ -335,71 +288,54 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         if (displayResult != null && displayResult.getItemId() != null && plugin.getLibrary().get(displayResult.getItemId()) != null) {
             String resultId = displayResult.getItemId().replace(":", ".");
             displayItem.setData(DataComponentTypes.ITEM_NAME, Component.translatable("hephaestus.item." + resultId + ".name"));
-        } else if (displayItem.getType() == Material.BARRIER) {
+        } else if (displayResult == null || displayResult.getItemId() == null) {
             displayItem.setData(DataComponentTypes.ITEM_NAME,
                 Component.text("[Invalid Recipe: " + recipe.getId() + "]", NamedTextColor.RED));
         }
 
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text("Level: " + recipe.getRequiredLevel(), NamedTextColor.YELLOW));
-        lore.add(Component.text("XP: " + recipe.getBaseExperience(), NamedTextColor.AQUA));
-        lore.add(Component.text("Time: " + (recipe.getCraftingTime() / 20.0) + "s", NamedTextColor.GREEN));
-        lore.add(Component.text(""));
-        lore.add(Component.text("Ingredients:", NamedTextColor.GRAY));
-
+        lore.add(message("station.recipe.level", number(recipe.getRequiredLevel())));
+        lore.add(message("station.recipe.experience", number(recipe.getBaseExperience())));
+        lore.add(message("station.recipe.time", number(recipe.getCraftingTime() / 20.0)));
+        lore.add(Component.empty());
+        lore.add(message("station.recipe.ingredients").color(CraftingMenuStyle.TITLE_COLOR));
         for (var ingredient : recipe.getIngredients()) {
-            if (ingredient.isChoice()) {
-                // Show choice ingredient with all options
-                lore.add(Component.text("• " + ingredient.getAmount() + "x (any of):", NamedTextColor.AQUA));
-                for (var option : ingredient.getChoice().getOptions()) {
-                    String itemName = getItemDisplayName(option.getItemId());
-                    String level = option.getMinLevel() > 0 ? " (Level " + option.getMinLevel() + ")" : "";
-                    lore.add(Component.text("  - " + itemName + level, NamedTextColor.GRAY));
+            Component amount = Component.text("• " + ingredient.getAmount() + "x ");
+            if (!ingredient.isChoice()) {
+                lore.add(amount.append(ingredientName(ingredient)));
+                continue;
+            }
+            lore.add(amount.append(message("station.recipe.one_of")));
+            for (var option : ingredient.getChoice().getOptions()) {
+                Component line = Component.text("  - " + getItemDisplayName(option.getItemId()));
+                if (option.getMinLevel() > 0) {
+                    line = line.append(Component.text(" (")).append(message("station.recipe.level", number(option.getMinLevel()))).append(Component.text(")"));
                 }
-            } else {
-                // Show fixed ingredient with proper name
-                String itemName = getItemDisplayName(ingredient.getItemId());
-                lore.add(Component.text("• " + ingredient.getAmount() + "x " + itemName, NamedTextColor.WHITE));
+                lore.add(line);
             }
         }
-
-        lore.add(Component.text(""));
-        lore.add(Component.text("Click to select", NamedTextColor.GREEN));
-        displayItem.setData(DataComponentTypes.LORE, ItemLore.lore(lore));
+        lore.add(Component.empty());
+        lore.add(message("station.recipe.select").color(CraftingMenuStyle.GOOD_COLOR));
+        displayItem.setData(DataComponentTypes.LORE, CraftingMenuStyle.lore(lore));
 
         return displayItem;
     }
 
     private ItemStack createInvalidRecipeItem(JobRecipe recipe, String reason) {
-        return createTranslatableGuiItem(Material.BARRIER,
-                Component.text(recipe.getDisplayName(), NamedTextColor.RED),
-                Component.text(reason, NamedTextColor.GRAY),
+        return CraftingMenuStyle.icon("clear",
+                Component.text(recipe.getDisplayName(), CraftingMenuStyle.BAD_COLOR),
+                Component.text(reason),
                 Component.text("Recipe: " + recipe.getId(), NamedTextColor.DARK_GRAY));
     }
 
-    private void updateNavigationButtons() {
-        ItemStack prevButton = inventory.getItem(PREV_PAGE_SLOT);
-        if (prevButton != null) {
-            ItemMeta prevMeta = prevButton.getItemMeta();
-            if (currentPage > 0) {
-                prevMeta.displayName(Component.translatable("hephaestus.crafting.gui.nav.previous", NamedTextColor.YELLOW));
-            } else {
-                prevMeta.displayName(Component.translatable("hephaestus.crafting.gui.nav.previous", NamedTextColor.DARK_GRAY));
-            }
-            prevButton.setItemMeta(prevMeta);
-        }
+    private int lastPage() {
+        return Math.max(0, (availableRecipes.size() - 1) / RECIPES_PER_PAGE);
+    }
 
-        ItemStack nextButton = inventory.getItem(NEXT_PAGE_SLOT);
-        if (nextButton != null) {
-            ItemMeta nextMeta = nextButton.getItemMeta();
-            int maxPages = Math.max(0, (availableRecipes.size() - 1) / RECIPES_PER_PAGE);
-            if (currentPage < maxPages) {
-                nextMeta.displayName(Component.translatable("hephaestus.crafting.gui.nav.next", NamedTextColor.YELLOW));
-            } else {
-                nextMeta.displayName(Component.translatable("hephaestus.crafting.gui.nav.next", NamedTextColor.DARK_GRAY));
-            }
-            nextButton.setItemMeta(nextMeta);
-        }
+    private void updateNavigationButtons() {
+        Component page = message("station.page", number(currentPage + 1), number(lastPage() + 1));
+        inventory.setItem(PREV_PAGE_SLOT, CraftingMenuStyle.icon(currentPage > 0 ? "previous" : "previous_off", message("gui.nav.previous"), page));
+        inventory.setItem(NEXT_PAGE_SLOT, CraftingMenuStyle.icon(currentPage < lastPage() ? "next" : "next_off", message("gui.nav.next"), page));
     }
 
     @Override
@@ -416,13 +352,15 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         // Cancel all clicks in the GUI inventory
         if (slot >= 0 && slot < 54) {
             event.setCancelled(true);
+            if (locked) {
+                return;
+            }
 
             if (slot == PREV_PAGE_SLOT && currentPage > 0) {
                 currentPage--;
                 updateRecipeDisplay();
             } else if (slot == NEXT_PAGE_SLOT) {
-                int maxPages = Math.max(0, (availableRecipes.size() - 1) / RECIPES_PER_PAGE);
-                if (currentPage < maxPages) {
+                if (currentPage < lastPage()) {
                     currentPage++;
                     updateRecipeDisplay();
                 }
@@ -440,11 +378,26 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                 selectRecipeFromSlot(slot);
             }
             // QUANTITY_DISPLAY_SLOT and CRAFT_RESULT_SLOT are display only, no action needed
-        } else if (selectedRecipe != null) {
+            return;
+        }
+        // These would move items into or out of the menu
+        if (event.isShiftClick() || event.getClick() == ClickType.DOUBLE_CLICK) {
+            event.setCancelled(true);
+        }
+        if (selectedRecipe != null && !locked) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                updateResultDisplay();
-                updateCraftButton();
+                if (!locked) {
+                    updateResultDisplay();
+                    updateCraftButton();
+                }
             }, 1L);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getInventory().equals(inventory) && event.getRawSlots().stream().anyMatch(slot -> slot < 54)) {
+            event.setCancelled(true);
         }
     }
 
@@ -512,7 +465,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
         updateQuantityDisplay();
         updateCraftButton();
-        updateTitleAndRefresh(Component.text("Crafting: " + recipe.getDisplayName(), NamedTextColor.DARK_GREEN));
+        refreshTitle();
     }
 
     private ItemStack createResultDisplayItem(JobRecipe recipe, RecipeResult result, int quantity) {
@@ -534,53 +487,25 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         }
 
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text("Recipe: " + selectedRecipe.getId(), NamedTextColor.YELLOW));
-        lore.add(Component.text("Quantity: " + craftQuantity + "x", NamedTextColor.AQUA));
-        lore.add(Component.text(""));
+        lore.add(Component.text(selectedRecipe.getDisplayName()));
+        lore.add(Component.empty());
 
         boolean canCraft = buildConsumptionPlan() != null;
         for (var ingredient : selectedRecipe.getIngredients()) {
-            int requiredPerCraft = ingredient.getAmount();
-            int totalRequired = requiredPerCraft * craftQuantity;
-            int available;
-            String ingredientName;
-
-            if (ingredient.isChoice()) {
-                // For choice ingredients, count items from any option in the choice
-                available = countChoiceItemsInCraftingSlots(ingredient);
-                ingredientName = ingredient.getChoice().getChoiceId() + " (any)";
-            } else {
-                // For fixed ingredients - use display name
-                available = countItemsInCraftingSlots(ingredient.getItemId());
-                ingredientName = getItemDisplayName(ingredient.getItemId());
-            }
-
-            Component ingredientLine;
-            if (available >= totalRequired) {
-                ingredientLine = Component.text("* " + totalRequired + "x " + ingredientName +
-                    " (" + requiredPerCraft + " each)", NamedTextColor.GREEN);
-            } else {
-                ingredientLine = Component.text("x " + available + "/" + totalRequired + "x " + ingredientName +
-                    " (" + requiredPerCraft + " each)", NamedTextColor.RED);
-            }
-            lore.add(ingredientLine);
+            int required = ingredient.getAmount() * craftQuantity;
+            int available = ingredient.isChoice() ? countChoiceItemsInCraftingSlots(ingredient) : countItemsInCraftingSlots(ingredient.getItemId());
+            lore.add(Component.text(Math.min(available, required) + "/" + required + " ").append(ingredientName(ingredient))
+                    .color(available >= required ? CraftingMenuStyle.GOOD_COLOR : CraftingMenuStyle.BAD_COLOR));
         }
 
-        if (!canCraft) {
-            lore.add(Component.text(""));
-            lore.add(Component.text("You are lacking the ingredients for this recipe", NamedTextColor.RED));
+        lore.add(Component.empty());
+        if (canCraft) {
+            lore.add(message("station.recipe.time", number(calculateTotalCraftingTime(selectedRecipe.getCraftingTime(), craftQuantity) / 20.0)));
         } else {
-            lore.add(Component.text(""));
-            int totalTime = calculateTotalCraftingTime(selectedRecipe.getCraftingTime(), craftQuantity);
-            lore.add(Component.text("Total crafting time: " +
-                (totalTime / 20.0) + "s", NamedTextColor.YELLOW));
+            lore.add(message("station.missing_ingredients").color(CraftingMenuStyle.BAD_COLOR));
         }
-
-        ItemStack craftButton = createGuiItem(Material.ANVIL, canCraft ? "Craft " + craftQuantity + "x Items" : "Missing Ingredients");
-        ItemMeta meta = craftButton.getItemMeta();
-        meta.lore(lore);
-        craftButton.setItemMeta(meta);
-        inventory.setItem(CRAFT_BUTTON_SLOT, craftButton);
+        inventory.setItem(CRAFT_BUTTON_SLOT, CraftingMenuStyle.icon(canCraft ? "craft" : "craft_off",
+                message("station.craft", number(craftQuantity)), lore));
     }
 
     private int countItemsInCraftingSlots(String itemId) {
@@ -635,12 +560,12 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
     private void startCrafting() {
         if (selectedRecipe == null || !canCraftQuantity()) {
-            player.sendMessage(Component.text("Cannot craft: missing ingredients!", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "station.missing_ingredients");
             return;
         }
 
         if (currentlyCrafting != null) {
-            player.sendMessage(Component.text("Already crafting something!", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "station.busy");
             return;
         }
 
@@ -650,20 +575,20 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
         if (calculatedResult == null) {
             plugin.getLogger().warning("Recipe '" + selectedRecipe.getId() + "' has no result - check the recipe configuration (missing 'result' section or invalid resultType)");
-            player.sendMessage(Component.text("This recipe has a configuration error and cannot be crafted. Please report this to an admin.", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "station.recipe_error");
             return;
         }
 
         ItemStack sampleResult = createResultStack(calculatedResult, 1);
         if (sampleResult == null || sampleResult.getType().isAir()) {
             plugin.getLogger().warning("Recipe '" + selectedRecipe.getId() + "' result item '" + calculatedResult.getItemId() + "' cannot be created");
-            player.sendMessage(Component.text("This recipe has a configuration error and cannot be crafted. Please report this to an admin.", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "station.recipe_error");
             return;
         }
 
         // Consume ingredients for the total quantity
         if (!consumeIngredients()) {
-            player.sendMessage(Component.text("Failed to consume ingredients!", NamedTextColor.RED));
+            tell(NamedTextColor.RED, "station.missing_ingredients");
             return;
         }
 
@@ -672,9 +597,9 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         craftingProgress = 0;
         totalCraftingTime = calculateTotalCraftingTime(selectedRecipe.getCraftingTime(), craftQuantity);
 
-        player.sendMessage(Component.text("Started crafting " + craftQuantity + "x " + selectedRecipe.getDisplayName() + "...", NamedTextColor.GREEN));
-        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
-
+        locked = true;
+        tell(NamedTextColor.GREEN, "station.started", number(craftQuantity), Component.text(selectedRecipe.getDisplayName()));
+        showForge();
         progressTask = Bukkit.getScheduler().runTaskTimer(plugin, this::updateCraftingProgress, 0L, 1L);
     }
 
@@ -711,41 +636,79 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         }
     }
 
+    private void showForge() {
+        for (int slot : ACTUAL_RECIPE_SLOTS) {
+            inventory.setItem(slot, null);
+        }
+        inventory.setItem(FORGE_SLOT, CraftingMenuStyle.picture("forge"));
+        inventory.setItem(WORKPIECE_SLOT, CraftingMenuStyle.picture("billet"));
+        refreshTitle();
+        player.playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.35f, 0.7f);
+    }
+
     private void updateCraftingProgress() {
+        if (craftingProgress % TICKS_PER_FRAME == 0) {
+            showForgeFrame(craftingProgress / TICKS_PER_FRAME);
+        }
         craftingProgress++;
-
-        int percentage = (int) ((double) craftingProgress / totalCraftingTime * 100);
-        updateProgressDisplay(percentage);
-
         if (craftingProgress >= totalCraftingTime) {
+            progressTask.cancel();
+            progressTask = null;
             completeCrafting(currentlyCrafting);
         }
     }
 
-    private void updateProgressDisplay(int percentage) {
-        if (currentlyCrafting == null) return;
-        String progressBar = createProgressBar(percentage);
-        String timeRemaining = String.format("%.1f", (totalCraftingTime - craftingProgress) / 20.0);
-        Component title = Component.text(progressBar + " " + timeRemaining + "s", NamedTextColor.YELLOW);
-        updateTitleAndRefresh(title);
+    private void showForgeFrame(int frame) {
+        int swing = frame % CraftingMenuStyle.SWING_FRAMES;
+        setHammerFrame(swing);
+        if (swing == CraftingMenuStyle.HIT_FRAME) {
+            float pitch = 1.3f + ThreadLocalRandom.current().nextFloat() * 0.25f;
+            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_PLACE, 0.25f, pitch);
+        }
+        showHeat((double) craftingProgress / totalCraftingTime, (totalCraftingTime - craftingProgress + 19) / 20);
     }
 
-    private String createProgressBar(int percentage) {
-        int barLength = 10;
-        int filledBars = (int) (percentage / 100.0 * barLength);
+    private void setHammerFrame(int frame) {
+        inventory.setItem(HAMMER_SLOT, CraftingMenuStyle.withFrame(CraftingMenuStyle.picture("strike"), frame));
+    }
 
-        StringBuilder bar = new StringBuilder("[");
-        for (int i = 0; i < barLength; i++) {
-            if (i < filledBars) {
-                bar.append("█");
-            } else {
-                bar.append("░");
-            }
+    private void showHeat(double progress, int secondsLeft) {
+        int step = Math.min(CraftingMenuStyle.HEAT_STEPS - 1, (int) (progress * CraftingMenuStyle.HEAT_STEPS));
+        inventory.setItem(HEAT_SLOT, CraftingMenuStyle.withFrame(
+                CraftingMenuStyle.icon("heat", message("station.time_left", number(secondsLeft))), step));
+    }
+
+    private boolean isOpen() {
+        return player.getOpenInventory().getTopInventory().equals(inventory);
+    }
+
+    /** Uncovers the finished piece in a burst of sparks, then returns to the recipes. */
+    private void playFinish(ItemStack finished) {
+        if (!isOpen()) {
+            return;
         }
-        bar.append("]");
-        bar.append(" ").append(percentage).append("%");
+        showHeat(1, 0);
+        inventory.setItem(WORKPIECE_SLOT, finished);
+        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.5f, 1.2f);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.2f);
+        new BukkitRunnable() {
+            private int frame = 0;
 
-        return bar.toString();
+            @Override
+            public void run() {
+                if (!isOpen()) {
+                    cancel();
+                } else if (frame < CraftingMenuStyle.FINISH_FRAMES) {
+                    setHammerFrame(CraftingMenuStyle.SWING_FRAMES + frame);
+                } else if (frame == CraftingMenuStyle.FINISH_FRAMES) {
+                    inventory.setItem(HAMMER_SLOT, null);
+                } else if (frame > CraftingMenuStyle.FINISH_FRAMES + 6) {
+                    cancel();
+                    new CraftingStationGUI(plugin, player, currentPage, selectedRecipe.getId()).open();
+                }
+                frame++;
+            }
+        }.runTaskTimer(plugin, 0L, TICKS_PER_FRAME);
     }
 
     private boolean consumeIngredients() {
@@ -761,6 +724,9 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
             ItemStack item = player.getInventory().getItem(slot);
             if (item != null) {
+                ItemStack used = item.clone();
+                used.setAmount(Math.min(item.getAmount(), amount));
+                usedIngredients.add(used);
                 if (item.getAmount() <= amount) {
                     player.getInventory().setItem(slot, null);
                 } else {
@@ -826,26 +792,17 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private void completeCrafting(JobRecipe recipe) {
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
-
         int completedQuantity = craftQuantity; // Store the quantity that was crafted
         RecipeResult result = craftingResult; // Use the stored result
+
+        usedIngredients.clear();
+        giveResult(result, result.getAmount() * completedQuantity);
+        playFinish(createResultDisplayItem(recipe, result, completedQuantity));
 
         currentlyCrafting = null;
         craftingResult = null;
         craftingProgress = 0;
         totalCraftingTime = 0;
-
-        if (craftingTask != null && !craftingTask.isCancelled()) {
-            craftingTask.cancel();
-            craftingTask = null;
-        }
-        if (progressTask != null && !progressTask.isCancelled()) {
-            progressTask.cancel();
-            progressTask = null;
-        }
-
-        updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
 
         JobCharacterBridgeUtil.getCharacterJobRecord(player).thenAccept(characterJob -> {
             if (characterJob == null) return;
@@ -865,28 +822,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                     })
                     .thenAccept(totalXp -> {
                         runSync(() -> {
-                            // Create the result items with proper quantity
-                            int totalResultAmount = result.getAmount() * completedQuantity;
-
-                            // Split into stacks if necessary (max stack size considerations)
-                            while (totalResultAmount > 0) {
-                                int stackAmount = Math.min(totalResultAmount, 64);
-                                ItemStack bukkitStack = createResultStack(result, stackAmount);
-                                if (bukkitStack != null && !bukkitStack.getType().isAir()) {
-                                    bukkitStack.setAmount(Math.min(totalResultAmount, bukkitStack.getMaxStackSize()));
-                                    player.getInventory().addItem(bukkitStack);
-                                    totalResultAmount -= bukkitStack.getAmount();
-                                } else {
-                                    break;
-                                }
-                            }
-
-                            player.sendMessage(Component.text("Crafted " + completedQuantity + "x " + recipe.getDisplayName() +
-                                " (+" + totalXp + " XP)", NamedTextColor.GREEN));
-                            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.7f, 1.2f);
-
-                            player.closeInventory();
-                            new CraftingStationGUI(plugin, player).open();
+                            tell(NamedTextColor.GREEN, "station.finished", number(completedQuantity),
+                                    Component.text(recipe.getDisplayName()), number(totalXp));
                             // Call event
                             new HJobCraftItemEvent(player, recipe, result.getItemId(), completedQuantity).callEvent();
                         });
@@ -894,21 +831,39 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         });
     }
 
+    private void giveResult(RecipeResult result, int amount) {
+        while (amount > 0) {
+            ItemStack stack = createResultStack(result, Math.min(amount, 64));
+            if (stack == null || stack.getType().isAir()) {
+                return;
+            }
+            stack.setAmount(Math.min(amount, stack.getMaxStackSize()));
+            amount -= stack.getAmount();
+            CraftingMenuStyle.give(player, stack);
+        }
+    }
+
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getInventory().equals(inventory)) {
-            if (craftingTask != null && !craftingTask.isCancelled()) {
-                craftingTask.cancel();
-                updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
-            }
-            if (progressTask != null && !progressTask.isCancelled()) {
-                progressTask.cancel();
-                updateTitleAndRefresh(Component.text("Crafting Station", NamedTextColor.DARK_GREEN));
-            }
-
-            InventoryClickEvent.getHandlerList().unregister(this);
-            InventoryCloseEvent.getHandlerList().unregister(this);
+            close();
         }
+    }
+
+    /** Stops crafting and gives back the ingredients of an unfinished piece. */
+    public void close() {
+        if (progressTask != null) {
+            progressTask.cancel();
+            progressTask = null;
+        }
+        HandlerList.unregisterAll(this);
+        if (usedIngredients.isEmpty()) {
+            return;
+        }
+        List<ItemStack> returned = List.copyOf(usedIngredients);
+        usedIngredients.clear();
+        returned.forEach(item -> CraftingMenuStyle.give(player, item));
+        tell(NamedTextColor.YELLOW, "station.interrupted");
     }
 
     private boolean isRecipeSlot(int slot) {
@@ -932,12 +887,24 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         }
     }
 
-    private void updateTitleAndRefresh(Component title) {
-        GUIUtils.updateTitle(player, title);
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (player.getOpenInventory().getTopInventory().equals(inventory)) {
-                player.updateInventory();
+    private void refreshTitle() {
+        Component text = message("station.title");
+        int selectedSlot = -1;
+        if (selectedRecipe != null) {
+            Component name = Component.text(selectedRecipe.getDisplayName());
+            text = locked ? message("station.crafting", name) : name;
+            int index = availableRecipes.indexOf(selectedRecipe) - currentPage * RECIPES_PER_PAGE;
+            if (!locked && index >= 0 && index < ACTUAL_RECIPE_SLOTS.length) {
+                selectedSlot = ACTUAL_RECIPE_SLOTS[index];
             }
-        });
+        }
+        Component title = CraftingMenuStyle.stationTitle(text, selectedSlot);
+        if (title.equals(shownTitle) || !isOpen()) {
+            return;
+        }
+        shownTitle = title;
+        // The client clears the window when its title changes
+        GUIUtils.updateTitle(player, title);
+        player.updateInventory();
     }
 }

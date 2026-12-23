@@ -18,6 +18,8 @@ import de.erethon.hephaestus.jobs.JobDatabaseManager;
 import de.erethon.hephaestus.jobs.JobManager;
 import de.erethon.hephaestus.jobs.commands.JobCommand;
 import de.erethon.hephaestus.jobs.crafting.RecipeManager;
+import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
+import de.erethon.hephaestus.jobs.crafting.gui.RecipeDiscoveryGUI;
 import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
 import de.erethon.hephaestus.jobs.crafting.commands.CraftingCommand;
 import de.erethon.hephaestus.listeners.CraftingListener;
@@ -40,6 +42,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -162,6 +166,7 @@ public final class Hephaestus extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        closeCraftingMenus();
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();
         }
@@ -183,6 +188,18 @@ public final class Hephaestus extends JavaPlugin {
         }
         if (shopDatabaseManager != null) {
             shopDatabaseManager.close();
+        }
+    }
+
+    /** The plugin no longer receives close events while it shuts down. */
+    private void closeCraftingMenus() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            InventoryHolder menu = player.getOpenInventory().getTopInventory().getHolder(false);
+            if (menu instanceof CraftingStationGUI station) {
+                station.close();
+            } else if (menu instanceof RecipeDiscoveryGUI discovery) {
+                discovery.close();
+            }
         }
     }
 

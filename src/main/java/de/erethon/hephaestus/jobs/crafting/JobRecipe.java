@@ -187,6 +187,16 @@ public class JobRecipe {
         return canAllocateDiscoveryIngredients(0, availableByItemId);
     }
 
+    /**
+     * @return true if every ingredient is there at least once and nothing else, whatever the amounts
+     */
+    public boolean hasAllKindsForDiscovery(List<ItemStack> providedIngredients) {
+        List<String> provided = providedIngredients.stream().map(HItemUtil::getItemId).toList();
+        return !ingredients.isEmpty()
+                && ingredients.stream().allMatch(ingredient -> provided.stream().anyMatch(id -> id != null && ingredient.matches(id)))
+                && provided.stream().allMatch(id -> id != null && ingredients.stream().anyMatch(ingredient -> ingredient.matches(id)));
+    }
+
     private boolean canAllocateDiscoveryIngredients(int ingredientIndex, Map<String, Integer> availableByItemId) {
         if (ingredientIndex >= ingredients.size()) {
             return true;

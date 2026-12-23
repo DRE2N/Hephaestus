@@ -210,8 +210,7 @@ public class JobCommand extends Command implements TabCompleter {
         }
 
         RecipeManager recipeManager = Hephaestus.INSTANCE.getRecipeManager();
-        JobRecipe recipe = recipeManager.getRecipe(recipeId);
-        if (recipe == null) {
+        if (!recipeManager.hasRecipe(recipeId)) {
             admin.sendMessage(Component.text("Recipe '" + recipeId + "' does not exist.", NamedTextColor.RED));
             return;
         }
@@ -265,6 +264,7 @@ public class JobCommand extends Command implements TabCompleter {
             var recipeManager = Hephaestus.INSTANCE.getRecipeManager();
             completions.addAll(recipeManager.getAllRecipes().stream()
                     .map(JobRecipe::getId)
+                    .distinct()
                     .filter(id -> id.toLowerCase().startsWith(args[3].toLowerCase()))
                     .collect(Collectors.toList()));
         }

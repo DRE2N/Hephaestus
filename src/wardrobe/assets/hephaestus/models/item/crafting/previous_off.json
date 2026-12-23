@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "hephaestus:item/crafting/previous_off"
+  }
+}

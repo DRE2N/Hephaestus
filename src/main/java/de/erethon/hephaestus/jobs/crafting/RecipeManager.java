@@ -8,18 +8,15 @@ import org.bukkit.inventory.ItemStack;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 public class RecipeManager {
 
-    private final Map<String, JobRecipe> recipes = new HashMap<>();
-    private final Map<String, Set<String>> recipesByJob = new HashMap<>();
+    // Job ID to its recipes by ID. Several jobs may have a recipe with the same ID.
+    private final Map<String, Map<String, JobRecipe>> recipesByJob = new LinkedHashMap<>();
     private final File recipesDirectory;
 
     public RecipeManager(File recipesDirectory) {
@@ -33,7 +30,6 @@ public class RecipeManager {
             Hephaestus.log("Created recipes directory at: " + recipesDirectory.getPath());
         }
 
-        recipes.clear();
         recipesByJob.clear();
 
         List<File> recipeFiles = findAllYmlFiles(recipesDirectory);
@@ -102,14 +98,12 @@ public class RecipeManager {
                     try {
                         JobRecipe recipe = JobRecipe.deserialize(key, recipeSection);
 
-                        // Check for duplicate recipe IDs
-                        if (recipes.containsKey(recipe.getId())) {
-                            Hephaestus.log("Warning: Duplicate recipe ID '" + recipe.getId() +
+                        JobRecipe previous = recipesByJob.computeIfAbsent(recipe.getJobId(), k -> new LinkedHashMap<>())
+                                .put(recipe.getId(), recipe);
+                        if (previous != null) {
+                            Hephaestus.log("Warning: Duplicate recipe ID '" + recipe.getId() + "' for job '" + recipe.getJobId() +
                                     "' found in " + file.getName() + " - overwriting previous definition");
                         }
-
-                        recipes.put(recipe.getId(), recipe);
-                        recipesByJob.computeIfAbsent(recipe.getJobId(), k -> new HashSet<>()).add(recipe.getId());
 
                         loadedCount++;
                     } catch (Exception e) {
@@ -131,20 +125,16 @@ public class RecipeManager {
     }
 
 
-    public JobRecipe getRecipe(String recipeId) {
-        return recipes.get(recipeId);
+    public JobRecipe getRecipe(String jobId, String recipeId) {
+        return recipesByJob.getOrDefault(jobId, Map.of()).get(recipeId);
     }
 
     public Collection<JobRecipe> getAllRecipes() {
-        return new ArrayList<>(recipes.values());
+        return recipesByJob.values().stream().flatMap(recipes -> recipes.values().stream()).toList();
     }
 
     public List<JobRecipe> getRecipesForJob(String jobId) {
-        Set<String> recipeIds = recipesByJob.getOrDefault(jobId, new HashSet<>());
-        return recipeIds.stream()
-                .map(recipes::get)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        return new ArrayList<>(recipesByJob.getOrDefault(jobId, Map.of()).values());
     }
 
     public List<JobRecipe> getDiscoverableRecipesForJob(String jobId) {
@@ -184,27 +174,7 @@ public class RecipeManager {
      * @return discovered recipe or null if none found
      */
     public JobRecipe discoverRecipeWithIngredients(String jobId, List<ItemStack> ingredients) {
-        Set<String> jobRecipeIds = recipesByJob.get(jobId);
-        if (jobRecipeIds == null) {
-            Hephaestus.log("No recipes found for job: " + jobId);
-            return null;
-        }
-
-        // First try to find recipes that match ingredients for discovery
-        for (String recipeId : jobRecipeIds) {
-            JobRecipe recipe = recipes.get(recipeId);
-            if (recipe == null) continue;
-
-            if (recipe.isDiscoverable()) {
-                boolean matches = recipe.matchesIngredientsForDiscovery(ingredients);
-
-                if (matches) {
-                    return recipe;
-                }
-            }
-        }
-
-        return null;
+        return discoverAllRecipesWithIngredients(jobId, ingredients).stream().findFirst().orElse(null);
     }
 
     /**
@@ -214,28 +184,17 @@ public class RecipeManager {
      * @return list of all discovered recipes (may be empty)
      */
     public List<JobRecipe> discoverAllRecipesWithIngredients(String jobId, List<ItemStack> ingredients) {
-        List<JobRecipe> matchingRecipes = new ArrayList<>();
-        Set<String> jobRecipeIds = recipesByJob.get(jobId);
+        return getDiscoverableRecipesForJob(jobId).stream()
+                .filter(recipe -> recipe.matchesIngredientsForDiscovery(ingredients))
+                .toList();
+    }
 
-        if (jobRecipeIds == null) {
-            Hephaestus.log("No recipes found for job: " + jobId);
-            return matchingRecipes;
-        }
-
-        // Find all recipes that match ingredients for discovery
-        for (String recipeId : jobRecipeIds) {
-            JobRecipe recipe = recipes.get(recipeId);
-            if (recipe == null) continue;
-
-            if (recipe.isDiscoverable()) {
-                boolean matches = recipe.matchesIngredientsForDiscovery(ingredients);
-
-                if (matches) {
-                    matchingRecipes.add(recipe);
-                }
-            }
-        }
-        return matchingRecipes;
+    /**
+     * @return true if the ingredients are the right ones for a recipe, but there are too few of them
+     */
+    public boolean needsMoreForDiscovery(String jobId, List<ItemStack> ingredients) {
+        return getDiscoverableRecipesForJob(jobId).stream()
+                .anyMatch(recipe -> recipe.hasAllKindsForDiscovery(ingredients) && !recipe.matchesIngredientsForDiscovery(ingredients));
     }
 
     public void reloadRecipes() {
@@ -243,6 +202,6 @@ public class RecipeManager {
     }
 
     public boolean hasRecipe(String recipeId) {
-        return recipes.containsKey(recipeId);
+        return recipesByJob.values().stream().anyMatch(recipes -> recipes.containsKey(recipeId));
     }
 }
