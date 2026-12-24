@@ -109,6 +109,7 @@ public class HItem {
 
     private YamlConfiguration config = null;
     private boolean needsSave;
+    private boolean patchUnreadable;
 
     public HItem(File file) {
         this.file = file;
@@ -632,7 +633,9 @@ public class HItem {
                 needsSave = version < currentVersion;
             } catch (Exception e) {
                 plugin.getLogger().warning("Error loading patch for item " + key + ": " + e.getMessage() + ", Data: " + config.getString("patch"));
-                return;
+                // Tags, sockets, orbs and attributes still apply without the patch. The file is left alone.
+                patch = DataComponentPatch.EMPTY;
+                patchUnreadable = true;
             }
         } else {
             needsSave = true;
@@ -839,7 +842,7 @@ public class HItem {
     }
 
     boolean needsSave() {
-        return needsSave;
+        return needsSave && !patchUnreadable;
     }
 
     public void save(File file) {
@@ -945,11 +948,12 @@ public class HItem {
         if (dataVersion > currentVersion) {
             throw new IllegalArgumentException("Component patch requires newer Minecraft data version " + dataVersion);
         }
+        // Not a component. The data fixer would rename it to minecraft:DataVersion, which then fails to decode.
+        element.remove("DataVersion");
         if (dataVersion >= 0 && dataVersion < currentVersion) {
             element = (JsonObject) MinecraftServer.getServer().getFixerUpper().update(References.DATA_COMPONENTS, new Dynamic(JsonOps.INSTANCE, element), dataVersion, currentVersion).getValue();
         }
         RegistryOps<JsonElement> ops = CraftRegistry.getMinecraftRegistry().createSerializationContext(JsonOps.INSTANCE);
-        element.remove("DataVersion"); // This is not a component, so we can't deserialize it
         return DataComponentPatch.CODEC.decode(ops, element).getOrThrow().getFirst();
     }
 
