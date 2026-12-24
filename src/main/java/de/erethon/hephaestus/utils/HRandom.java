@@ -176,7 +176,13 @@ public class HRandom {
                 if (allNumericKeys) {
                     Number num = tryParseNumber(entry.getKey());
                     if (num == null) continue;
-                    Object keyObj = isIntegralNumber(num) ? Integer.valueOf(num.intValue()) : Double.valueOf(num.doubleValue());
+                    // Not a ternary: that would unbox both sides and turn every key into a Double
+                    Object keyObj;
+                    if (isIntegralNumber(num)) {
+                        keyObj = num.intValue();
+                    } else {
+                        keyObj = num.doubleValue();
+                    }
                     //noinspection unchecked
                     weights.put((T) keyObj, weight);
                 } else {

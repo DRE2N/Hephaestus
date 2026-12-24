@@ -1,6 +1,9 @@
 package de.erethon.hephaestus.items.orbs;
 
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+
+import java.util.Locale;
 
 public enum OrbColor {
     RED(NamedTextColor.RED, "Red"),
@@ -22,6 +25,10 @@ public enum OrbColor {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public Component displayComponent() {
+        return Component.translatable("hephaestus.upgrade.orb_color." + name().toLowerCase(Locale.ROOT), displayName, textColor);
     }
 
     public static OrbColor fromString(String s) {

@@ -19,8 +19,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
@@ -28,6 +31,9 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.BlockInventoryHolder;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.util.Collections;
 
@@ -178,37 +184,48 @@ public class HListener implements Listener {
         });
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     private void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+        if (!holdsRealItems(event.getClickedInventory())) return;
         org.bukkit.inventory.ItemStack cursor = event.getCursor();
         org.bukkit.inventory.ItemStack current = event.getCurrentItem();
-        if (cursor == null || current == null) return;
-        if (cursor.getType() == org.bukkit.Material.AIR) return;
-        if (current.getType() == org.bukkit.Material.AIR) return;
-        // Only handle normal placement (not shift-click moving stacks etc.)
-        if (event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT) return;
-        HItemStack orbStack = Hephaestus.getStack(cursor);
-        HItemStack targetStack = Hephaestus.getStack(current);
-        if (orbStack == null || targetStack == null || orbStack.getItem() == null) return;
-        if (!orbStack.getItem().isOrbItem()) return;
-        if (!targetStack.hasSockets()) return;
-        HUpgradeResult result = targetStack.insertOrb(orbStack);
-        if (result == HUpgradeResult.SUCCESS) {
-            int amt = cursor.getAmount();
-            if (amt <= 1) {
-                event.setCursor(new org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR));
-            } else {
-                cursor.setAmount(amt - 1);
-                event.setCursor(cursor);
+        if (cursor == null || current == null || cursor.isEmpty() || current.isEmpty()) return;
+        HItemStack held = Hephaestus.getStack(cursor);
+        HItemStack clicked = Hephaestus.getStack(current);
+        if (held == null || clicked == null || held.getItem() == null || clicked.getItem() == null) return;
+        // Works both ways: the orb onto the gear or the gear onto the orb
+        boolean orbHeld = held.getItem().isOrbItem();
+        if (orbHeld == clicked.getItem().isOrbItem()) return;
+        HItemStack orb = orbHeld ? held : clicked;
+        HItemStack target = orbHeld ? clicked : held;
+        if (!target.hasSockets()) {
+            if (target.getItem().hasBaseAttributes()) {
+                player.sendMessage(Component.translatable("hephaestus.upgrade.orb.no_sockets", NamedTextColor.RED));
             }
-            event.setCurrentItem(targetStack.getBukkitStack());
-            player.sendMessage(Component.text("Socketed orb!", NamedTextColor.GREEN));
-            event.setCancelled(true);
             return;
         }
-        player.sendMessage(Component.translatable(result.translationKey(), NamedTextColor.RED));
         event.setCancelled(true);
+        HUpgradeResult result = target.insertOrb(orb);
+        if (result != HUpgradeResult.SUCCESS) {
+            player.sendMessage(target.describeOrbFailure(result, orb).color(NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
+            return;
+        }
+        org.bukkit.inventory.ItemStack orbsLeft = (orbHeld ? cursor : current).clone();
+        orbsLeft.setAmount(orbsLeft.getAmount() - 1);
+        event.setCursor(orbHeld ? orbsLeft : target.getBukkitStack());
+        event.setCurrentItem(orbHeld ? target.getBukkitStack() : orbsLeft);
+        player.sendMessage(Component.translatable("hephaestus.upgrade.orb.inserted", NamedTextColor.GREEN));
+        player.playSound(player.getLocation(), Sound.BLOCK_SMITHING_TABLE_USE, 0.6f, 1.4f);
+    }
+
+    /** Menus show items that the player does not own, those must not take part in socketing. */
+    private static boolean holdsRealItems(Inventory inventory) {
+        return inventory instanceof PlayerInventory
+                || inventory != null && (inventory.getHolder(false) instanceof BlockInventoryHolder
+                || inventory.getHolder(false) instanceof DoubleChest);
     }
 
     private HItemStack onItemLoad(ItemStack item) {

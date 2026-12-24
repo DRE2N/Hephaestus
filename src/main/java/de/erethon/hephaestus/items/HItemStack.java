@@ -11,6 +11,7 @@ import io.papermc.paper.adventure.PaperAdventure;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -318,6 +319,22 @@ public class HItemStack {
         return HUpgradeResult.NO_EMPTY_SOCKET;
     }
 
+    /** Says why an orb did not fit, with the colors or levels that got in the way. */
+    public Component describeOrbFailure(HUpgradeResult result, HItemStack orbStack) {
+        if (result == HUpgradeResult.SOCKET_COLOR_MISMATCH) {
+            List<Component> free = sockets.stream().filter(OrbSocket::isEmpty).map(OrbSocket::getColor).distinct()
+                    .map(OrbColor::displayComponent).toList();
+            return Component.translatable("hephaestus.upgrade.orb.color_mismatch",
+                    orbStack.getItem().getOrbColor().displayComponent(),
+                    Component.join(JoinConfiguration.commas(true), free));
+        }
+        if (result == HUpgradeResult.TOO_LOW_LEVEL && orbStack.getItemLevel() > itemLevel) {
+            return Component.translatable("hephaestus.upgrade.orb.level_too_high",
+                    Component.text(orbStack.getItemLevel()), Component.text(itemLevel));
+        }
+        return Component.translatable(result.translationKey());
+    }
+
     private HUpgradeResult addUpgradeToSocket(String upgradeId, int socketIndex, int sourceLevel, String sourceItemId, String sourceItemRarity) {
         if (socketIndex < 0 || socketIndex >= sockets.size()) return HUpgradeResult.INVALID_ITEM;
         OrbSocket socket = sockets.get(socketIndex);
@@ -422,7 +439,7 @@ public class HItemStack {
             lore.add(PaperAdventure.asVanilla(Component.empty()));
             // Color line
             lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.upgrade.color", NamedTextColor.DARK_GRAY)
-                    .append(Component.text(item.getOrbColor().getDisplayName(), item.getOrbColor().getTextColor()))));
+                    .append(item.getOrbColor().displayComponent())));
             String upgradeId = item.getGrantedUpgradeId();
             if (upgradeId != null) {
                 var up = item.getPlugin().getLibrary().getUpgrade(upgradeId);
@@ -500,7 +517,7 @@ public class HItemStack {
                 OrbSocket socket = sockets.get(i);
                 if (socket.isEmpty()) {
                     Component emptyLine = Component.text("○ ", socket.getColor().getTextColor())
-                            .append(Component.translatable("hephaestus.upgrade.empty", NamedTextColor.DARK_GRAY));
+                            .append(Component.translatable("hephaestus.upgrade.orb.empty_socket", NamedTextColor.DARK_GRAY, socket.getColor().displayComponent()));
                     lore.add(PaperAdventure.asVanilla(emptyLine));
                     continue;
                 }

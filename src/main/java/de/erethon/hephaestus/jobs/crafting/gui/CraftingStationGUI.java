@@ -64,6 +64,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     // Given back if the menu closes before the piece is finished
     private final List<ItemStack> usedIngredients = new ArrayList<>();
     private Component shownTitle;
+    private BukkitTask ingredientTask = null;
+    private int shownIngredients;
     private final String reopenedRecipeId;
 
     // Recipe display slots - 4 rows x 9 columns (36 slots total)
@@ -856,6 +858,10 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
             progressTask.cancel();
             progressTask = null;
         }
+        if (ingredientTask != null) {
+            ingredientTask.cancel();
+            ingredientTask = null;
+        }
         HandlerList.unregisterAll(this);
         if (usedIngredients.isEmpty()) {
             return;
@@ -877,6 +883,22 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
     public void open() {
         player.openInventory(inventory);
+        if (isOpen()) {
+            ingredientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIngredients, 5L, 5L);
+        }
+    }
+
+    /** Items can also arrive while the menu is open, for example by picking them up. */
+    private void refreshIngredients() {
+        if (locked || selectedRecipe == null) {
+            return;
+        }
+        int ingredients = Arrays.hashCode(player.getInventory().getContents());
+        if (ingredients != shownIngredients) {
+            shownIngredients = ingredients;
+            updateResultDisplay();
+            updateCraftButton();
+        }
     }
 
     private void runSync(Runnable runnable) {

@@ -192,6 +192,17 @@ upgrade:
   color: "Color: "
   grants: "Grants: "
   empty: "<empty>"
+  orb:
+    inserted: "Orb inserted."
+    no_sockets: "This item has no sockets."
+    color_mismatch: "This orb is {0}, but the free sockets are: {1}."
+    level_too_high: "The orb is level {0}, but the item is only level {1}."
+    empty_socket: "Empty socket: {0}"
+  orb_color:
+    red: "Red"
+    blue: "Blue"
+    green: "Green"
+    prismatic: "Prismatic"
 
 # Attributes
 attribute:
