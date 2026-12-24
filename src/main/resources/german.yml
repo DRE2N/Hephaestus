@@ -111,6 +111,7 @@ crafting:
     job_required: "Du brauchst einen Beruf, um Rezepte zu entdecken."
     nothing: "Diese Zutaten ergeben kein Rezept."
     too_few: "Diese Zutaten passen zusammen, aber du brauchst mehr davon."
+    other_job: "Diese Zutaten gehören zu einem Rezept für: {0}. Dein Beruf ist: {1}."
     found: "Rezept entdeckt: {0}"
     known: "Dieses Rezept kennst du schon: {0}"
     level: "Rezepte, für die deine Berufsstufe zu niedrig ist: {0}. Das nächste braucht Stufe {1}."

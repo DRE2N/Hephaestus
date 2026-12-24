@@ -4,12 +4,14 @@ import de.erethon.hecate.data.HCharacter;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItemUtil;
 import de.erethon.hephaestus.jobs.CharacterJob;
+import de.erethon.hephaestus.jobs.HJob;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.JobRecipe;
 import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
 import de.erethon.hephaestus.jobs.crafting.RecipeManager;
 import de.erethon.hephaestus.jobs.crafting.RecipeResult;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
@@ -27,6 +29,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
@@ -157,8 +160,18 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
             if (discoveredRecipes.isEmpty()) {
                 plugin.getLogger().info("No recipes discovered with these ingredients.");
                 boolean tooFew = recipeManager.needsMoreForDiscovery(jobId, ingredients);
+                List<Component> otherJobs = tooFew ? List.of() : recipeManager.getOtherJobsForDiscovery(jobId, ingredients).stream()
+                        .map(plugin.getJobManager()::getJob)
+                        .filter(Objects::nonNull)
+                        .map(HJob::getTranslatableName)
+                        .toList();
                 runSync(() -> {
-                    tell(NamedTextColor.YELLOW, tooFew ? "discovery.too_few" : "discovery.nothing");
+                    if (otherJobs.isEmpty()) {
+                        tell(NamedTextColor.YELLOW, tooFew ? "discovery.too_few" : "discovery.nothing");
+                    } else {
+                        tell(NamedTextColor.YELLOW, "discovery.other_job",
+                                Component.join(JoinConfiguration.commas(true), otherJobs), characterJob.job().getTranslatableName());
+                    }
                     setResultSlot(null);
                 });
                 return;

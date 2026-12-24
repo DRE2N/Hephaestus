@@ -112,20 +112,22 @@ public class HJob {
             }
         }
 
-        Map<String, String> nameTranslations = new HashMap<>();
-        Map<String, String> descriptionTranslations = new HashMap<>();
-        ConfigurationSection translationsSection = section.getConfigurationSection("translations");
-        if (translationsSection != null) {
-            for (String key : translationsSection.getKeys(false)) {
-                if (key.startsWith("name.")) {
-                    nameTranslations.put(key.substring(5), translationsSection.getString(key));
-                } else if (key.startsWith("description.")) {
-                    descriptionTranslations.put(key.substring(12), translationsSection.getString(key));
-                }
-            }
-        }
+        Map<String, String> nameTranslations = readTranslations(section, "name");
+        Map<String, String> descriptionTranslations = readTranslations(section, "description");
 
         return new HJob(id, description, maxLevel, properties, nameTranslations, descriptionTranslations, craftingBlock);
+    }
+
+    /** Reads keys like "name.en", which Bukkit turns into a section "name" with the key "en". */
+    static Map<String, String> readTranslations(ConfigurationSection section, String kind) {
+        Map<String, String> translations = new HashMap<>();
+        ConfigurationSection kindSection = section.getConfigurationSection("translations." + kind);
+        if (kindSection != null) {
+            for (String locale : kindSection.getKeys(false)) {
+                translations.put(locale, kindSection.getString(locale));
+            }
+        }
+        return translations;
     }
 
     @Override

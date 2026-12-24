@@ -197,6 +197,16 @@ public class RecipeManager {
                 .anyMatch(recipe -> recipe.hasAllKindsForDiscovery(ingredients) && !recipe.matchesIngredientsForDiscovery(ingredients));
     }
 
+    /**
+     * @return the other jobs with a recipe for the ingredients
+     */
+    public List<String> getOtherJobsForDiscovery(String jobId, List<ItemStack> ingredients) {
+        return recipesByJob.keySet().stream()
+                .filter(other -> !other.equals(jobId))
+                .filter(other -> !discoverAllRecipesWithIngredients(other, ingredients).isEmpty())
+                .toList();
+    }
+
     public void reloadRecipes() {
         loadRecipes();
     }

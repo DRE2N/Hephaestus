@@ -111,6 +111,7 @@ crafting:
     job_required: "You need a job to discover recipes."
     nothing: "These ingredients do not lead to a recipe."
     too_few: "These ingredients belong together, but you need more of them."
+    other_job: "These ingredients belong to a recipe for: {0}. Your job is: {1}."
     found: "Recipe discovered: {0}"
     known: "You already know this recipe: {0}"
     level: "Recipes your job level is too low for: {0}. The next one needs level {1}."
