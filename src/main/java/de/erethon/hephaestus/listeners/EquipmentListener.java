@@ -70,8 +70,8 @@ public class EquipmentListener implements Listener {
             player.updateInventory();
             return;
         }
-        // Setting an item in the armor slot
-        if (event.getCursor().getType() != Material.AIR && (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR)) {
+        // Setting an item in the armor slot, or swapping it with the one already there
+        if (event.getCursor().getType() != Material.AIR) {
             if (!canUse(event.getCursor(), player, hCharacter)) {
                 sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
                 event.setCancelled(true);
