@@ -54,6 +54,11 @@ public class HJob {
         return craftingBlock;
     }
 
+    /** Whether this job crafts at a certain block instead of anywhere. */
+    public boolean hasCraftingBlock() {
+        return craftingBlock != Material.BEDROCK;
+    }
+
     public Object getProperty(String key) {
         return properties.get(key);
     }

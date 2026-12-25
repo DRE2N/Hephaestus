@@ -1,10 +1,14 @@
 package de.erethon.hephaestus.jobs.crafting.commands;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hecate.data.HCharacter;
+import de.erethon.hephaestus.menu.MenuStyle;
+import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
 import de.erethon.hephaestus.jobs.crafting.gui.RecipeDiscoveryGUI;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
@@ -33,7 +37,7 @@ public class CraftingCommand extends Command implements TabCompleter {
         }
 
         if (args.length == 0) {
-            new CraftingStationGUI(plugin, player).open();
+            openStation(player);
             return true;
         }
 
@@ -41,8 +45,7 @@ public class CraftingCommand extends Command implements TabCompleter {
 
         switch (subCommand) {
             case "station", "craft" -> {
-                new CraftingStationGUI(plugin, player).open();
-                player.sendMessage(Component.text("Opening crafting station...", NamedTextColor.GREEN));
+                openStation(player);
             }
             case "discovery", "discover" -> {
                 new RecipeDiscoveryGUI(plugin, player).open();
@@ -65,6 +68,27 @@ public class CraftingCommand extends Command implements TabCompleter {
         }
 
         return true;
+    }
+
+    /** Jobs with a workbench craft there. Only the team opens their station from anywhere. */
+    private void openStation(Player player) {
+        HCharacter character = JobCharacterBridgeUtil.getCharacter(player);
+        if (character == null || player.hasPermission("hephaestus.crafting.anywhere")) {
+            new CraftingStationGUI(plugin, player).open();
+            return;
+        }
+        plugin.getJobManager().getCharacterJob(character.getCharacterID()).thenAccept(job ->
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    if (job != null && job.hasCraftingBlock()) {
+                        player.sendMessage(MenuStyle.message(player, "crafting.station.use_block",
+                                Component.translatable(job.getCraftingBlock().translationKey())).color(NamedTextColor.RED));
+                        return;
+                    }
+                    new CraftingStationGUI(plugin, player).open();
+                }));
     }
 
     private void sendHelpMessage(Player player) {

@@ -7,6 +7,7 @@ import de.erethon.hephaestus.events.HItemEquipEvent;
 import de.erethon.hephaestus.events.HItemUnequipEvent;
 import de.erethon.hephaestus.items.Grindstone;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
 import de.erethon.hephaestus.utils.HUpgradeResult;
@@ -177,10 +178,17 @@ public class HListener implements Listener {
         event.setCancelled(true);
         Player player = event.getPlayer();
         Hephaestus.INSTANCE.getJobManager().getCharacterJob(character.getCharacterID()).thenAccept(job -> {
-            if (job != null && job.getCraftingBlock() == blockType) {
-                Bukkit.getScheduler().runTask(Hephaestus.INSTANCE,
-                        () -> new CraftingStationGUI(Hephaestus.INSTANCE, player).open());
-            }
+            Bukkit.getScheduler().runTask(Hephaestus.INSTANCE, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                if (job != null && job.getCraftingBlock() == blockType) {
+                    new CraftingStationGUI(Hephaestus.INSTANCE, player).open();
+                } else {
+                    player.sendMessage(MenuStyle.message(player, "crafting.station."
+                            + (job == null ? "job_required" : "other_block")).color(NamedTextColor.RED));
+                }
+            });
         });
     }
 

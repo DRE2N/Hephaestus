@@ -88,6 +88,8 @@ crafting:
     page: "Seite {0} von {1}"
     time_left: "Noch {0}s"
     job_required: "Du brauchst einen Beruf, um Rezepte zu nutzen."
+    use_block: "Dein Beruf stellt an einem bestimmten Block her: {0}. Klicke ihn mit rechts an."
+    other_block: "Diese Werkbank gehört zu einem anderen Beruf."
     busy: "Du stellst bereits etwas her."
     missing_ingredients: "Dir fehlen dafür Zutaten."
     recipe_error: "Dieses Rezept ist falsch eingerichtet. Bitte sag dem Team Bescheid."

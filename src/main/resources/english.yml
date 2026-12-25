@@ -88,6 +88,8 @@ crafting:
     page: "Page {0} of {1}"
     time_left: "{0}s left"
     job_required: "You need a job to use recipes."
+    use_block: "Your job crafts at a certain block: {0}. Right-click it."
+    other_block: "This workbench belongs to another job."
     busy: "You are already crafting something."
     missing_ingredients: "You are missing ingredients for this."
     recipe_error: "This recipe is set up incorrectly. Please tell the team."
