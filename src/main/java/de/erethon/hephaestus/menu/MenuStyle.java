@@ -104,8 +104,8 @@ public final class MenuStyle {
 
     /** Gives the item to the player and drops what does not fit. */
     public static void give(Player player, ItemStack item) {
-        if (player.isDead()) {
-            // The inventory is cleared after the menu closes
+        if (player.isDead() || !player.isConnected()) {
+            // The inventory is cleared after the menu closes, or was already saved
             player.getWorld().dropItem(player.getLocation(), item);
             return;
         }

@@ -11,6 +11,7 @@ import de.erethon.hecate.Hecate;
 import de.erethon.hecate.web.WebAccountService;
 import de.erethon.hecate.web.WebInventoryService;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.BuyOrder;
 import de.erethon.hephaestus.auctionhouse.SellOrder;
 import de.erethon.hephaestus.items.HItem;
@@ -38,7 +39,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
+import java.util.logging.Level;
 
 public class WebAuctionHouseServer {
 
@@ -198,9 +202,14 @@ public class WebAuctionHouseServer {
         int slot = body.get("slot").getAsInt();
         int quantity = body.get("quantity").getAsInt();
         int pricePerUnit = body.get("pricePerUnit").getAsInt();
+        // Asked before the item leaves the inventory, so one that cannot be sold is not lost
+        Predicate<WebInventoryService.WebTakenItem> sellable = item -> {
+            HItemStack stack = createAuctionStack(item);
+            return stack != null && stack.getItem() != null;
+        };
         Optional<WebInventoryService.WebTakenItem> taken = switch (source) {
-            case "bank" -> inventoryService.takeBankItem(playerId, slot, quantity).join();
-            case "character" -> inventoryService.takeCharacterItem(playerId, UUID.fromString(requiredString(body, "characterId")), slot, quantity).join();
+            case "bank" -> inventoryService.takeBankItem(playerId, slot, quantity, sellable).join();
+            case "character" -> inventoryService.takeCharacterItem(playerId, UUID.fromString(requiredString(body, "characterId")), slot, quantity, sellable).join();
             default -> throw new IllegalArgumentException("Unknown inventory source");
         };
         if (taken.isEmpty()) {
@@ -208,12 +217,14 @@ public class WebAuctionHouseServer {
             return;
         }
         HItemStack hItemStack = createAuctionStack(taken.get());
-        if (hItemStack == null) {
-            sendJson(exchange, 400, Map.of("success", false, "message", "That item cannot be sold"));
-            return;
+        AuctionHouseManager.OrderResult result;
+        try {
+            result = plugin.getAuctionHouseManager().createSellOrder(playerId, hItemStack, pricePerUnit).join();
+        } catch (CompletionException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not list " + taken.get().itemId() + " of " + playerId + ", it goes to their collection", e);
+            result = null;
         }
-        var result = plugin.getAuctionHouseManager().createSellOrder(playerId, hItemStack, pricePerUnit).join();
-        if (!result.success()) {
+        if (result == null || !result.success()) {
             plugin.getAuctionHouseDatabaseManager().addCollectableItem(
                     playerId,
                     hItemStack.getItem().getKey().toString(),
@@ -221,6 +232,10 @@ public class WebAuctionHouseServer {
                     plugin.getAuctionHouseManager().serializeItemStack(hItemStack),
                     taken.get().quantity()
             ).join();
+        }
+        if (result == null) {
+            sendJson(exchange, 500, Map.of("success", false, "message", "The item could not be listed. It is in your collection."));
+            return;
         }
         sendJson(exchange, result.success() ? 200 : 409, result);
     }

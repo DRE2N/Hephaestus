@@ -145,7 +145,9 @@ public class HListener implements Listener {
             Grindstone grindstone = Grindstone.fromBlock(event.getClickedBlock());
             if (grindstone != null) {
                 event.setCancelled(true);
-                grindstone.onRightClick(event.getPlayer(), event.getItem());
+                if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND) {
+                    grindstone.onRightClick(event.getPlayer(), event.getItem());
+                }
             } else if (event.getClickedBlock().getType() == Material.SMOKER) {
                 event.setCancelled(true);
             }

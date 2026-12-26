@@ -6,6 +6,7 @@ import de.erethon.hephaestus.items.upgrades.HRolledUpgrade;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -17,10 +18,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 
 import static java.awt.Color.gray;
 
@@ -39,7 +44,14 @@ public class Grindstone {
     private final Smoker block;
     private final PersistentDataContainer data;
 
-    private static final Set<UUID> waitingForConfirmation = new HashSet<>();
+    private static final String CURRENCY = "herone";
+    private static final long CONFIRMATION_MILLIS = 15_000;
+
+    private record Confirmation(ItemStack item, long until) {
+    }
+
+    private static final Map<UUID, Confirmation> waitingForConfirmation = new HashMap<>();
+    private static final Set<UUID> paying = new HashSet<>();
 
 
     public Grindstone(final Smoker block) {
@@ -76,52 +88,98 @@ public class Grindstone {
 
     public void onRightClick(Player player, ItemStack item) {
         UUID playerId = player.getUniqueId();
-        if (waitingForConfirmation.contains(playerId)) {
-            // Confirmed
-            waitingForConfirmation.remove(playerId);
-            removeOrbs(item, player);
-        } else {
-            // First click, ask for confirmation
-            waitingForConfirmation.add(playerId);
-            player.sendRichMessage("<red>Are you sure you want to remove all orbs from this item? Right-click again to confirm.");
-            player.sendRichMessage("<gray>Cost: " + getPricePerOrb() + " per orb. Full refund: " + (int)(getFullRefundChance() * 100) + "%, Shard drop: " + (int)(getSuccessChance() * 100) + "%");
+        Confirmation asked = waitingForConfirmation.remove(playerId);
+        if (asked != null && asked.item().equals(item) && System.currentTimeMillis() < asked.until()) {
+            pay(player, item);
+            return;
         }
+        // First click, ask for confirmation
+        waitingForConfirmation.put(playerId, new Confirmation(item.clone(), System.currentTimeMillis() + CONFIRMATION_MILLIS));
+        player.sendRichMessage("<red>Are you sure you want to remove all orbs from this item? Right-click again to confirm.");
+        player.sendRichMessage("<gray>Cost: " + getPricePerOrb() + " per orb. Full refund: " + (int)(getFullRefundChance() * 100) + "%, Shard drop: " + (int)(getSuccessChance() * 100) + "%");
     }
 
-    private void removeOrbs(ItemStack item, Player player) {
+    private static List<HRolledUpgrade> orbs(HItemStack stack) {
+        return stack.getUpgrades().stream().filter(upgrade -> upgrade.getSourceItemId() != null).toList();
+    }
+
+    /** Takes the money for as many orbs as the player can afford, and only then touches the item. */
+    private void pay(Player player, ItemStack item) {
         HItemStack stack = Hephaestus.getStack(item);
         if (stack == null) {
             return;
         }
+        int orbs = orbs(stack).size();
+        if (orbs == 0) {
+            player.sendRichMessage("<yellow>No orb upgrades found on this item.");
+            return;
+        }
         UUID playerId = player.getUniqueId();
-        List<HRolledUpgrade> upgrades = stack.getUpgrades(); // This returns a copy
+        int price = getPricePerOrb();
+        if (price <= 0) {
+            removeOrbs(player, orbs, 0);
+            return;
+        }
+        if (!paying.add(playerId)) {
+            return;
+        }
+        ItemStack paidFor = item.clone();
+        eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
+            int affordable = (int) Math.min(orbs, money / price);
+            return affordable <= 0 ? CompletableFuture.completedFuture(0)
+                    : eco.withdraw(playerId, OwnerType.PLAYER, CURRENCY, (long) affordable * price, "Grindstone orb removal", playerId)
+                    .thenApply(transaction -> affordable);
+        }).whenComplete((paid, error) -> {
+            if (!plugin.isEnabled()) {
+                refund(playerId, error == null ? (long) paid * price : 0);
+                return;
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                paying.remove(playerId);
+                if (error != null) {
+                    plugin.getLogger().log(Level.WARNING, "Could not charge " + player.getName() + " for the grindstone", error);
+                    player.sendRichMessage("<red>The payment failed. Nothing was removed.");
+                } else if (paid > 0 && (!player.isConnected() || !player.getInventory().getItemInMainHand().equals(paidFor))) {
+                    refund(playerId, (long) paid * price);
+                    player.sendRichMessage("<red>Keep the item in your hand. You got your money back.");
+                } else {
+                    if (paid < orbs) {
+                        player.sendRichMessage("<red>You don't have enough money to remove more orbs");
+                    }
+                    if (paid > 0) {
+                        removeOrbs(player, paid, price);
+                    }
+                }
+            });
+        });
+    }
+
+    private void refund(UUID playerId, long amount) {
+        if (amount <= 0) {
+            return;
+        }
+        eco.deposit(playerId, OwnerType.PLAYER, CURRENCY, amount, "Grindstone refund", playerId).exceptionally(error -> {
+            plugin.getLogger().log(Level.SEVERE, "Could not give " + amount + " back to " + playerId, error);
+            return null;
+        });
+    }
+
+    private void removeOrbs(Player player, int count, int pricePerOrb) {
+        HItemStack stack = Hephaestus.getStack(player.getInventory().getItemInMainHand());
+        if (stack == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
         float successChance = getSuccessChance();
         float fullRefundChance = getFullRefundChance();
-        int pricePerOrb = getPricePerOrb();
-        long money = eco.getBalance(playerId, OwnerType.PLAYER, "herone").join();
         Location dropLocation = block.getLocation().add(0.5, 1, 0.5);
 
         int orbsRemoved = 0;
         int shardsDropped = 0;
         int orbsRefunded = 0;
 
-        for (HRolledUpgrade upgrade : upgrades) {
-            // Check if this upgrade has a source item (is from an orb)
+        for (HRolledUpgrade upgrade : orbs(stack).subList(0, count)) {
             String sourceItemId = upgrade.getSourceItemId();
-            if (sourceItemId == null) {
-                continue; // Skip upgrades not from orbs
-            }
-
-            // Check payment
-            if (money >= pricePerOrb) {
-                money -= pricePerOrb;
-                eco.withdraw(playerId, OwnerType.PLAYER, "herone", pricePerOrb, "Grindstone orb removal", playerId).join();
-            } else {
-                player.sendRichMessage("<red>You don't have enough money to remove more orbs");
-                break;
-            }
-
-            // Remove the upgrade
             stack.removeUpgrade(upgrade);
             orbsRemoved++;
 
@@ -175,11 +233,7 @@ public class Grindstone {
         // Update the player's item in hand with the modified stack
         player.getInventory().setItemInMainHand(stack.getBukkitStack());
 
-        if (orbsRemoved > 0) {
-            player.sendRichMessage("<green>Removed " + orbsRemoved + " orb(s). Refunded: " + orbsRefunded + ", Shards: " + shardsDropped + ". Paid " + (orbsRemoved * pricePerOrb) + ".");
-        } else {
-            player.sendRichMessage("<yellow>No orb upgrades found on this item.");
-        }
+        player.sendRichMessage("<green>Removed " + orbsRemoved + " orb(s). Refunded: " + orbsRefunded + ", Shards: " + shardsDropped + ". Paid " + (orbsRemoved * pricePerOrb) + ".");
     }
 
     private String getShardIdFromOrbId(String orbId) {

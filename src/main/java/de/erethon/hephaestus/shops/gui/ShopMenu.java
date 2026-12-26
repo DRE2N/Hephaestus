@@ -147,7 +147,8 @@ public final class ShopMenu extends PaintedMenu {
                             "Bought " + amount + "x " + item.getItemId() + " from " + shop.getDisplayName(), id)
                     .handle((transaction, error) -> error == null);
             trade(paid.thenCompose(success -> !success || item.hasInfiniteStock() ? CompletableFuture.completedFuture(success)
-                    : plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount).handle((v, error) -> true)), success -> {
+                    : plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount).handle((v, error) -> error)
+                    .thenCompose(error -> error == null ? CompletableFuture.completedFuture(true) : giveBack(id, price, error))), success -> {
                 TRADING.remove(id);
                 if (Boolean.TRUE.equals(success)) {
                     MenuStyle.give(player, goods(item, amount));
@@ -158,6 +159,13 @@ public final class ShopMenu extends PaintedMenu {
                 refresh();
             });
         }
+    }
+
+    /** Fails with the given error once the money is back. */
+    private CompletableFuture<Boolean> giveBack(UUID id, long price, Throwable error) {
+        CompletableFuture<?> refund = price <= 0 ? CompletableFuture.completedFuture(null)
+                : economy().deposit(id, OwnerType.PLAYER, CURRENCY, price, "Refund from " + shop.getDisplayName(), id);
+        return refund.thenCompose(done -> CompletableFuture.failedFuture(error));
     }
 
     private boolean fits(ItemStack goods) {
