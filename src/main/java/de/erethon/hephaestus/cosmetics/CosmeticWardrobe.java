@@ -113,6 +113,19 @@ public final class CosmeticWardrobe implements Listener {
         view.show(player, 0);
     }
 
+    /** One appearance as a profile shows it. */
+    public record Appearance(@NotNull String id, @NotNull Component name, @NotNull Key model, boolean free, boolean unlocked) {
+    }
+
+    /** Every appearance there is and whether the account may wear it. The player does not have to be online. */
+    public @NotNull List<Appearance> appearances(@NotNull UUID account) throws IOException {
+        YamlConfiguration data = store.load(account);
+        return definitions.values().stream()
+                .map(definition -> new Appearance(definition.id(), Component.translatable(definition.nameKey()),
+                        Key.key(definition.model().toString()), definition.free(), owns(data, definition)))
+                .toList();
+    }
+
     record Entry(CosmeticDefinition definition, boolean unlocked, boolean equipped) {
     }
 
