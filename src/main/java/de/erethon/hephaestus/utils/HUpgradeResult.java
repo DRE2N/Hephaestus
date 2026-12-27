@@ -10,6 +10,7 @@ public enum HUpgradeResult {
     INVALID_UPGRADE("hephaestus.upgrade.invalid_upgrade"),
     NO_EMPTY_SOCKET("hephaestus.upgrade.no_empty_socket"),
     SOCKET_COLOR_MISMATCH("hephaestus.upgrade.socket_color_mismatch"),
+    NO_EFFECT("hephaestus.upgrade.orb.no_effect"),
     SUCCESS("hephaestus.upgrade.success");
 
     private final String translationKey;

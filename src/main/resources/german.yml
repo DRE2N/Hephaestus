@@ -197,6 +197,7 @@ upgrade:
   orb:
     inserted: "Orb eingesetzt."
     no_sockets: "Dieses Item hat keine Sockel."
+    no_effect: "Dieser Orb hat auf seinem Level keine Wirkung."
     color_mismatch: "Farbe des Orbs: {0}. Freie Sockel: {1}."
     level_too_high: "Der Orb hat Level {0}, das Item aber nur Level {1}."
     empty_socket: "Leerer Sockel: {0}"

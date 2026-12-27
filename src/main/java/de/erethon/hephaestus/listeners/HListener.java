@@ -36,6 +36,7 @@ import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.PlayerInventory;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 public class HListener implements Listener {
@@ -197,7 +198,8 @@ public class HListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     private void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+        boolean creative = event instanceof InventoryCreativeEvent;
+        if (!creative && event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
         if (!holdsRealItems(event.getClickedInventory())) return;
         org.bukkit.inventory.ItemStack cursor = event.getCursor();
         org.bukkit.inventory.ItemStack current = event.getCurrentItem();
@@ -211,24 +213,56 @@ public class HListener implements Listener {
         HItemStack orb = orbHeld ? held : clicked;
         HItemStack target = orbHeld ? clicked : held;
         if (!target.hasSockets()) {
-            if (target.getItem().hasBaseAttributes()) {
+            if (target.getItem().hasBaseAttributes()
+                    || target.getItem().getTags().stream().anyMatch(tag -> tag.startsWith("equipment."))) {
                 player.sendMessage(Component.translatable("hephaestus.upgrade.orb.no_sockets", NamedTextColor.RED));
             }
             return;
         }
-        event.setCancelled(true);
-        HUpgradeResult result = target.insertOrb(orb);
-        if (result != HUpgradeResult.SUCCESS) {
-            player.sendMessage(target.describeOrbFailure(result, orb).color(NamedTextColor.RED));
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
+        if (creative) {
+            insertAfterCreativeSwap(player, event.getClickedInventory(), event.getSlot(), current.clone(), cursor.clone(), target, orb);
             return;
         }
+        event.setCancelled(true);
+        if (!insertOrb(player, target, orb)) return;
         org.bukkit.inventory.ItemStack orbsLeft = (orbHeld ? cursor : current).clone();
         orbsLeft.setAmount(orbsLeft.getAmount() - 1);
         event.setCursor(orbHeld ? orbsLeft : target.getBukkitStack());
         event.setCurrentItem(orbHeld ? target.getBukkitStack() : orbsLeft);
+    }
+
+    private static boolean insertOrb(Player player, HItemStack target, HItemStack orb) {
+        HUpgradeResult result = target.insertOrb(orb);
+        if (result != HUpgradeResult.SUCCESS) {
+            player.sendMessage(target.describeOrbFailure(result, orb).color(NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
+            return false;
+        }
         player.sendMessage(Component.translatable("hephaestus.upgrade.orb.inserted", NamedTextColor.GREEN));
         player.playSound(player.getLocation(), Sound.BLOCK_SMITHING_TABLE_USE, 0.6f, 1.4f);
+        return true;
+    }
+
+    /**
+     * The creative inventory runs on the client and only reports the new content of a slot. Swapping two slots with
+     * a number key looks the same at first, but then the replaced item turns up in another slot right after.
+     * The replaced item stays on the cursor of the client, which the server cannot change.
+     */
+    private static void insertAfterCreativeSwap(Player player, Inventory inventory, int slot, org.bukkit.inventory.ItemStack replaced,
+                                                org.bukkit.inventory.ItemStack placed, HItemStack target, HItemStack orb) {
+        long before = countStacks(inventory, replaced);
+        Bukkit.getScheduler().runTaskLater(Hephaestus.INSTANCE, () -> {
+            if (!player.isOnline() || !placed.equals(inventory.getItem(slot)) || countStacks(inventory, replaced) != before - 1) {
+                return;
+            }
+            if (insertOrb(player, target, orb)) {
+                inventory.setItem(slot, target.getBukkitStack());
+            }
+        }, 2);
+    }
+
+    private static long countStacks(Inventory inventory, org.bukkit.inventory.ItemStack stack) {
+        return Arrays.stream(inventory.getContents()).filter(stack::equals).count();
     }
 
     /** Menus show items that the player does not own, those must not take part in socketing. */

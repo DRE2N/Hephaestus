@@ -357,6 +357,11 @@ public class HItemStack {
         // Roll using the provided source level (orb's level)
         HRolledUpgrade rolled = upgrade.rollAtLevel(this, sourceLevel);
         if (rolled == null) return HUpgradeResult.INVALID_UPGRADE;
+        if (rolled.getValues() == null || rolled.getValues().isEmpty()) return HUpgradeResult.NO_EFFECT;
+        // Copies of a stack share their custom data, and saving writes into it
+        if (stack.has(DataComponents.CUSTOM_DATA)) {
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stack.get(DataComponents.CUSTOM_DATA).copyTag()));
+        }
         rolled.setSocketIndex(socketIndex);
         rolled.setSourceItemId(sourceItemId);
         rolled.setSourceItemLevel(sourceLevel);

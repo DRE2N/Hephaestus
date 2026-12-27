@@ -213,6 +213,9 @@ public class EquipmentListener implements Listener {
         if (stack == null) {
             return true; // Not a hitem, so we don't care
         }
+        if (isOrb(stack)) {
+            return true;
+        }
         int itemLevel = stack.getItemLevel();
         if (itemLevel > characterLevel) {
             sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
@@ -226,6 +229,9 @@ public class EquipmentListener implements Listener {
         HItemStack hItemStack = Hephaestus.getStack(stack);
         if (hItemStack == null) {
             return true; // Not a hitem, so we don't care
+        }
+        if (isOrb(hItemStack)) {
+            return true;
         }
         HItem item = hItemStack.getItem();
         Set<String> itemTags = item.getTags();
@@ -266,6 +272,11 @@ public class EquipmentListener implements Listener {
             Hints.show(player, Hint.ITEM_REQUIREMENT);
         }
         return canEquipLevel(player, stack, hCharacter) && canUse;
+    }
+
+    /** Orbs are put into gear and never worn, so the class and level of the character do not matter for them. */
+    private static boolean isOrb(HItemStack stack) {
+        return stack.getItem() != null && stack.getItem().isOrbItem();
     }
 
     private HCharacter getCharacterFromPlayer(Player player) {
