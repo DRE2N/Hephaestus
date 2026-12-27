@@ -3,6 +3,7 @@ package de.erethon.hephaestus;
 import de.erethon.bedrock.database.BedrockDBConnection;
 import de.erethon.hecate.Hecate;
 import de.erethon.hephaestus.refining.Refining;
+import de.erethon.hephaestus.refining.RefiningMenu;
 import de.erethon.hephaestus.supplies.Supplies;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseDatabaseManager;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
@@ -221,6 +222,8 @@ public final class Hephaestus extends JavaPlugin {
                 station.close();
             } else if (menu instanceof RecipeDiscoveryGUI discovery) {
                 discovery.close();
+            } else if (menu instanceof RefiningMenu refining) {
+                refining.giveBack();
             }
         }
     }

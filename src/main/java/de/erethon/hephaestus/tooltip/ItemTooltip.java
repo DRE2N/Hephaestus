@@ -291,7 +291,17 @@ public final class ItemTooltip {
                 stats.add(new Stat(icon, color, null, false, render(socket.getColor().displayComponent(), locale)));
             }
         }
+        if (data.hasSockets() && data.getOrbLimit() > data.getItemLevel()) {
+            stats.add(note("orb_limit", data.getOrbLimit(), locale));
+        }
+        if (data.hasSockets() && data.getRequiredLevel() > data.getItemLevel()) {
+            stats.add(note("required_level", data.getRequiredLevel(), locale));
+        }
         return stats;
+    }
+
+    private static Stat note(String key, int level, Locale locale) {
+        return new Stat(null, null, null, false, render(Component.translatable("hephaestus.tooltip." + key, Component.text(level)), locale));
     }
 
     private static List<Stat> orbStats(HItemStack data, Locale locale) {

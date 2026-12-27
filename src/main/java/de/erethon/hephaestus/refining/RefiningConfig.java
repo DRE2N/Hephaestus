@@ -11,14 +11,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** The rules from refining.yml. */
-public record RefiningConfig(double bonusPerStep, List<Integer> steps, int experience, Map<String, Set<String>> jobs,
+public record RefiningConfig(String block, double bonusPerStep, int orbLevelsPerStep, List<Integer> steps, int experience, Map<String, Set<String>> jobs,
                              TreeMap<Integer, String> materials, String orbJob, Map<OrbColor, String> shards,
                              Merge merge, Reroll reroll) {
 
     public static final int MOST_STEPS = 10;
-    static final RefiningConfig NONE = new RefiningConfig(0, List.of(), 0, Map.of(), new TreeMap<>(), "", Map.of(),
+    private static final String DEFAULT_BLOCK = "minecraft:smithing_table";
+    private static final int DEFAULT_ORB_LEVELS = 2;
+    private static final int MOST_ORB_LEVELS = 10;
+    static final RefiningConfig NONE = new RefiningConfig("", 0, 0, List.of(), 0, Map.of(), new TreeMap<>(), "", Map.of(),
             new Merge(3, 0, 0, 0, 0), new Reroll(0, 0));
 
     public record Merge(int orbs, int shards, int levels, int maxLevel, int experience) {
@@ -40,7 +44,8 @@ public record RefiningConfig(double bonusPerStep, List<Integer> steps, int exper
         for (String color : keys(config, "orbs.shards")) {
             shards.put(OrbColor.fromString(color), config.getString("orbs.shards." + color));
         }
-        return new RefiningConfig(config.getDouble("reinforcing.bonusPerStep"), List.copyOf(config.getIntegerList("reinforcing.steps")),
+        return new RefiningConfig(config.getString("block", DEFAULT_BLOCK), config.getDouble("reinforcing.bonusPerStep"),
+                config.getInt("reinforcing.orbLevelsPerStep", DEFAULT_ORB_LEVELS), List.copyOf(config.getIntegerList("reinforcing.steps")),
                 config.getInt("reinforcing.experience"), jobs, materials, config.getString("orbs.job", ""), shards,
                 new Merge(config.getInt("orbs.merge.orbs", 3), config.getInt("orbs.merge.shards"), config.getInt("orbs.merge.levels", 2),
                         config.getInt("orbs.merge.maxLevel", 20), config.getInt("orbs.merge.experience")),
@@ -55,9 +60,16 @@ public record RefiningConfig(double bonusPerStep, List<Integer> steps, int exper
     /** @return what is wrong with the file, or an empty list */
     public static List<String> validate(ConfigurationSection config) {
         List<String> problems = new ArrayList<>();
+        if (!config.getString("block", DEFAULT_BLOCK).matches("minecraft:[a-z0-9_]+")) {
+            problems.add("Choose the block that opens the reinforcing window.");
+        }
         double bonus = config.getDouble("reinforcing.bonusPerStep");
         if (bonus <= 0 || bonus > 0.25) {
             problems.add("Each step of reinforcing must give more than 0 % and at most 25 %.");
+        }
+        int orbLevels = config.getInt("reinforcing.orbLevelsPerStep", DEFAULT_ORB_LEVELS);
+        if (orbLevels < 0 || orbLevels > MOST_ORB_LEVELS) {
+            problems.add("Each step of reinforcing can raise the orb limit by 0 to " + MOST_ORB_LEVELS + " levels.");
         }
         List<Integer> steps = config.getIntegerList("reinforcing.steps");
         if (steps.isEmpty() || steps.size() > MOST_STEPS || steps.stream().anyMatch(ingots -> ingots < 1 || ingots > 256)) {
@@ -113,6 +125,11 @@ public record RefiningConfig(double bonusPerStep, List<Integer> steps, int exper
         return 1 + bonusPerStep * reinforcement;
     }
 
+    /** The highest level of orbs that fit into an item. */
+    public int orbLimit(int itemLevel, int reinforcement) {
+        return itemLevel + orbLevelsPerStep * reinforcement;
+    }
+
     /** The ingots for the next step, or 0 if there is none. */
     public int ingots(int reinforcement) {
         return reinforcement < 0 || reinforcement >= steps.size() ? 0 : steps.get(reinforcement);
@@ -126,6 +143,13 @@ public record RefiningConfig(double bonusPerStep, List<Integer> steps, int exper
 
     public boolean canReinforce(String job, Set<String> tags) {
         return !Collections.disjoint(jobs.getOrDefault(job, Set.of()), tags);
+    }
+
+    /** Every job that has something to do at the block. */
+    public Set<String> workers() {
+        Set<String> workers = new TreeSet<>(jobs.keySet());
+        workers.add(orbJob);
+        return workers;
     }
 
     /** The level of an orb after merging. */

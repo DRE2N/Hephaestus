@@ -204,6 +204,16 @@ public class HItemStack {
         return itemLevel;
     }
 
+    /** The highest level of orbs that fit into the item. */
+    public int getOrbLimit() {
+        return Hephaestus.INSTANCE.getRefining().config().orbLimit(itemLevel, reinforcement);
+    }
+
+    /** The level a character needs to use the item: its own, or that of its strongest orb. */
+    public int getRequiredLevel() {
+        return upgrades.stream().mapToInt(HRolledUpgrade::getSourceItemLevel).reduce(itemLevel, Math::max);
+    }
+
     public void setRarity(HRarity rarity) {
         this.rarity = rarity;
         saveChanges();
@@ -357,8 +367,7 @@ public class HItemStack {
         if (!hasSockets()) {
             return HUpgradeResult.INVALID_ITEM;
         }
-        // Level gating: orb may only be inserted into item of >= level
-        if (orbStack.getItemLevel() > this.itemLevel) {
+        if (orbStack.getItemLevel() > getOrbLimit()) {
             return HUpgradeResult.TOO_LOW_LEVEL; // item too low level for orb
         }
         OrbColor orbColor = orbStack.getItem().getOrbColor();
@@ -395,9 +404,9 @@ public class HItemStack {
                     orbStack.getItem().getOrbColor().displayComponent(),
                     Component.join(JoinConfiguration.commas(true), free));
         }
-        if (result == HUpgradeResult.TOO_LOW_LEVEL && orbStack.getItemLevel() > itemLevel) {
+        if (result == HUpgradeResult.TOO_LOW_LEVEL && orbStack.getItemLevel() > getOrbLimit()) {
             return Component.translatable("hephaestus.upgrade.orb.level_too_high",
-                    Component.text(orbStack.getItemLevel()), Component.text(itemLevel));
+                    Component.text(orbStack.getItemLevel()), Component.text(getOrbLimit()));
         }
         return Component.translatable(result.translationKey());
     }
@@ -408,7 +417,7 @@ public class HItemStack {
         if (!socket.isEmpty()) return HUpgradeResult.INVALID_ITEM;
         HItemUpgrade upgrade = item.getPlugin().getLibrary().getUpgrade(upgradeId);
         if (upgrade == null) return HUpgradeResult.INVALID_UPGRADE;
-        if (upgrade.getMinimumLevel() > itemLevel) { // still gate by target item level
+        if (upgrade.getMinimumLevel() > getOrbLimit()) {
             return HUpgradeResult.TOO_LOW_LEVEL;
         }
         for (String req : upgrade.getRequiredUpgrades()) {
@@ -568,6 +577,12 @@ public class HItemStack {
         // Sockets section (equipment only)
         if (hasSockets()) {
             lore.add(PaperAdventure.asVanilla(Component.empty()));
+            if (getOrbLimit() > itemLevel) {
+                lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.tooltip.orb_limit", NamedTextColor.GRAY, Component.text(getOrbLimit()))));
+            }
+            if (getRequiredLevel() > itemLevel) {
+                lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.tooltip.required_level", NamedTextColor.GRAY, Component.text(getRequiredLevel()))));
+            }
             for (int i = 0; i < sockets.size(); i++) {
                 OrbSocket socket = sockets.get(i);
                 if (socket.isEmpty()) {

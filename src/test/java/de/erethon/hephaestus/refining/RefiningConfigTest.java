@@ -35,6 +35,15 @@ class RefiningConfigTest {
     }
 
     @Test
+    void everyStepRaisesTheOrbLimit() {
+        YamlConfiguration file = defaults();
+        assertEquals(10, RefiningConfig.load(file).orbLimit(10, 0));
+        assertEquals(16, RefiningConfig.load(file).orbLimit(10, 3));
+        file.set("reinforcing.orbLevelsPerStep", null);
+        assertEquals(16, RefiningConfig.load(file).orbLimit(10, 3));
+    }
+
+    @Test
     void jobsOnlyReinforceTheirOwnGear() {
         RefiningConfig config = RefiningConfig.load(defaults());
         assertTrue(config.canReinforce("armorsmith", Set.of("equipment.armor", "armor.heavy")));

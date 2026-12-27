@@ -216,7 +216,7 @@ public class EquipmentListener implements Listener {
         if (isOrb(stack)) {
             return true;
         }
-        int itemLevel = stack.getItemLevel();
+        int itemLevel = stack.getRequiredLevel();
         if (itemLevel > characterLevel) {
             sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
             Hints.show(player, Hint.ITEM_REQUIREMENT);

@@ -360,6 +360,11 @@ def icon(name):
         shape([(216, 176), (106, 180), (106, 216), (36, 168), (106, 116), (106, 148), (216, 146)])
     elif kind == "confirm":
         draw.line([(46, 136), (106, 194), (212, 64)], fill=255, width=40, joint="curve")
+    elif kind.startswith("step"):  # rivet of the reinforcing track
+        colour = {"step": CREAM, "step_done": (206, 160, 84)}.get(name, colour)
+        shape([(128, 40), (216, 128), (128, 216), (40, 128)])
+        if name != "step_done":
+            draw.polygon([(128, 84), (172, 128), (128, 172), (84, 128)], fill=0)
     elif kind == "unknown":
         colour = (170, 164, 150)
         draw.arc((74, 34, 182, 142), 165, 85, fill=255, width=32)

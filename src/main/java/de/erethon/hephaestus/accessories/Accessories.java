@@ -225,7 +225,7 @@ public final class Accessories implements Listener {
     }
 
     private boolean canWear(Player player, HCharacter character, ItemStack stack) {
-        int level = Hephaestus.getStack(stack).getItemLevel();
+        int level = Hephaestus.getStack(stack).getRequiredLevel();
         if (level > character.getLevel()) {
             deny(player, "level", Component.text(level));
             return false;

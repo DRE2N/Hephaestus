@@ -1,8 +1,12 @@
 # What smiths, goldsmiths and orbs do beyond recipes.
 # Edited in Hermes -> Items -> Reinforcing and orbs.
+# Smiths and goldsmiths right-click this block. It must not be the workbench of a job.
+block: minecraft:smithing_table
 reinforcing:
   # Every step raises the base stats of an item by this share.
   bonusPerStep: 0.04
+  # Every step lets the item take orbs that are this many levels higher.
+  orbLevelsPerStep: 2
   # Ingots for each step.
   steps: [2, 4, 6, 8, 10]
   # Experience for the job, for every ingot.

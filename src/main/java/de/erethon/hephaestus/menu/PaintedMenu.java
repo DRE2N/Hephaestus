@@ -25,7 +25,8 @@ import java.util.logging.Level;
 
 /**
  * A painted 6 row menu with a back arrow in the first slot and, if wanted, a list that turns pages. It only
- * shows things: every click is cancelled, so no item ever lives in the window.
+ * shows things: every click is cancelled, so no item ever lives in the window. Menus that take an item keep it
+ * themselves and give it back in closed().
  */
 public abstract class PaintedMenu implements InventoryHolder, Listener {
 
@@ -68,6 +69,19 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
 
     /** Handles a click on anything but the arrow, the list and its page buttons. */
     protected abstract void click(int slot, ClickType type);
+
+    /** Whether players can move the items in their own inventory while the menu is open. */
+    protected boolean inventoryUsable() {
+        return false;
+    }
+
+    /** Handles a shift click on an item in the inventory, if that is usable. */
+    protected void shiftOwn(int slot) {
+    }
+
+    /** Called once the window is gone, but not when the menu replaces it with another one of its own. */
+    protected void closed() {
+    }
 
     /* Window */
 
@@ -182,8 +196,13 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
         if (inventory == null || event.getInventory().getHolder(false) != this) {
             return;
         }
+        boolean own = event.getClickedInventory() != inventory;
+        // A double click would also collect from the window
+        if (own && inventoryUsable() && !event.isShiftClick() && event.getClick() != ClickType.DOUBLE_CLICK) {
+            return;
+        }
         event.setCancelled(true);
-        if (event.getClickedInventory() != inventory || !event.getClick().isMouseClick() || event.getClick() == ClickType.DOUBLE_CLICK) {
+        if (event.getClickedInventory() == null || own && !inventoryUsable() || !event.getClick().isMouseClick() || event.getClick() == ClickType.DOUBLE_CLICK) {
             return;
         }
         int slot = event.getSlot();
@@ -192,7 +211,11 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
         // Windows must not change while the click is being handled
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!busy && isOpen() && inventory == clicked) {
-                handle(slot, type);
+                if (own) {
+                    shiftOwn(slot);
+                } else {
+                    handle(slot, type);
+                }
             }
         });
     }
@@ -218,7 +241,8 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder(false) == this) {
+        if (event.getInventory().getHolder(false) == this
+                && (!inventoryUsable() || event.getRawSlots().stream().anyMatch(slot -> slot < SIZE))) {
             event.setCancelled(true);
         }
     }
@@ -229,6 +253,7 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
         if (event.getInventory().equals(inventory)) {
             HandlerList.unregisterAll(this);
             listening = false;
+            closed();
         }
     }
 

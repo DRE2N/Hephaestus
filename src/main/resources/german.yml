@@ -199,7 +199,8 @@ upgrade:
     no_sockets: "Dieses Item hat keine Sockel."
     no_effect: "Dieser Orb hat auf seinem Level keine Wirkung."
     color_mismatch: "Farbe des Orbs: {0}. Freie Sockel: {1}."
-    level_too_high: "Der Orb hat Level {0}, das Item aber nur Level {1}."
+    level_too_high: "Der Orb hat Stufe {0}, das Item nimmt aber nur Orbs bis Stufe {1}."
+    character_level: "Für diesen Orb brauchst du Stufe {0}."
     empty_socket: "Leerer Sockel: {0}"
   orb_color:
     red: "Rot"
@@ -272,6 +273,8 @@ attribute:
 
 tooltip:
   reinforced: "Verstärkt +{0}"
+  orb_limit: "Orbs bis Stufe {0}"
+  required_level: "Benötigt Stufe {0}"
   level: "Stufe {0}"
 
 menu:
@@ -382,20 +385,34 @@ shop:
 
 # Reinforcing gear and working with orbs
 refining:
-  title: "Verstärken und Orbs"
-  open: "Ausrüstung verstärken, Orbs bearbeiten"
+  title: "Verstärken"
+  title_orbs: "Orbs bearbeiten"
   info:
-    gear: "Ausrüstung: Klick verstärkt um eine Stufe"
-    orbs: "Orbs: Linksklick vereint, Rechtsklick wandelt um"
+    title: "Item hineinlegen"
+    material: "Material kommt aus deinem Inventar"
+  wrong_item: "Dein Beruf bearbeitet: {0}"
+  kind:
+    weapon: "Waffen"
+    armor: "Rüstung"
+    accessories: "Ringe und Halsketten"
+    orbs: "Orbs"
+  step: "Verstärkung +{0}"
+  step_done: "Fertig"
+  bonus: "Grundwerte +{0} %"
+  orb_limit: "Orbs bis Stufe {0}"
+  after: "Nach der Verstärkung"
+  reinforce: "Verstärken"
   finished: "Vollständig verstärkt"
-  next: "Stufe +{0}: Grundwerte +{1} %"
   cost: "{0} {1}"
   job_level: "Benötigt Berufsstufe {0}"
+  job_required: "Hier können nur diese Berufe arbeiten: {0}"
   missing: "Fehlendes Material: {0}"
   too_few: "Benötigte Orbs: {0}"
   no_other: "Keine anderen Orbs dieser Farbe"
-  merge: "Linksklick: {0} vereinen, Stufe {1}"
-  reroll: "Rechtsklick: in anderen Orb umwandeln"
+  merge: "Vereinen"
+  merge_highest: "Höchste Stufe"
+  reroll: "Umwandeln"
+  reroll_result: "Zufälliger Orb derselben Farbe, Stufe {0}"
 
 # Food, potions and coatings
 supplies:

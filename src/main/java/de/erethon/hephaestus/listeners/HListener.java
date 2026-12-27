@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.listeners;
 
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
+import de.erethon.hecate.Hecate;
 import de.erethon.hecate.data.HCharacter;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.events.HItemEquipEvent;
@@ -8,13 +9,17 @@ import de.erethon.hephaestus.events.HItemUnequipEvent;
 import de.erethon.hephaestus.items.Grindstone;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.menu.MenuStyle;
+import de.erethon.hephaestus.jobs.HJob;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
+import de.erethon.hephaestus.refining.RefiningConfig;
+import de.erethon.hephaestus.refining.RefiningMenu;
 import de.erethon.hephaestus.utils.HUpgradeResult;
 import de.erethon.papyrus.events.ContainerLoadEvent;
 import de.erethon.papyrus.events.PlayerInventoryLoadEvent;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -38,6 +43,8 @@ import org.bukkit.inventory.PlayerInventory;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
 public class HListener implements Listener {
 
@@ -169,7 +176,9 @@ public class HListener implements Listener {
         }
         boolean isCraftingBlock = Hephaestus.INSTANCE.getJobManager().getAllJobs().stream()
                 .anyMatch(job -> job.getCraftingBlock() == blockType);
-        if (!isCraftingBlock) {
+        RefiningConfig refining = Hephaestus.INSTANCE.getRefining().config();
+        boolean isRefiningBlock = !isCraftingBlock && blockType.getKey().toString().equals(refining.block());
+        if (!isCraftingBlock && !isRefiningBlock) {
             return;
         }
 
@@ -185,7 +194,9 @@ public class HListener implements Listener {
                 if (!player.isOnline()) {
                     return;
                 }
-                if (job != null && job.getCraftingBlock() == blockType) {
+                if (isRefiningBlock) {
+                    openRefining(player, job, refining.workers());
+                } else if (job != null && job.getCraftingBlock() == blockType) {
                     new CraftingStationGUI(Hephaestus.INSTANCE, player).open();
                 } else {
                     player.sendMessage(MenuStyle.message(player, "crafting.station."
@@ -193,6 +204,17 @@ public class HListener implements Listener {
                 }
             });
         });
+    }
+
+    private static void openRefining(Player player, HJob job, Set<String> workers) {
+        if (job != null && workers.contains(job.getId())) {
+            new RefiningMenu(Hephaestus.INSTANCE, player).open();
+            return;
+        }
+        List<Component> names = Hephaestus.INSTANCE.getJobManager().getAllJobs().stream()
+                .filter(known -> workers.contains(known.getId())).map(HJob::getTranslatableName).toList();
+        player.sendMessage(MenuStyle.message(player, "refining.job_required", Component.join(JoinConfiguration.commas(true), names))
+                .color(NamedTextColor.RED));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -245,6 +267,13 @@ public class HListener implements Listener {
     }
 
     private static boolean insertOrb(Player player, HItemStack target, HItemStack orb) {
+        HCharacter character = Hecate.getInstance().getDatabaseManager().getCurrentCharacter(player);
+        // The item would become too strong for the player's own character
+        if (character != null && character.getLevel() >= target.getRequiredLevel() && orb.getItemLevel() > character.getLevel()) {
+            player.sendMessage(Component.translatable("hephaestus.upgrade.orb.character_level", NamedTextColor.RED, Component.text(orb.getItemLevel())));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
+            return false;
+        }
         HUpgradeResult result = target.insertOrb(orb);
         if (result != HUpgradeResult.SUCCESS) {
             player.sendMessage(target.describeOrbFailure(result, orb).color(NamedTextColor.RED));

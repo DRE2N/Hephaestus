@@ -199,7 +199,8 @@ upgrade:
     no_sockets: "This item has no sockets."
     no_effect: "This orb has no effect at its level."
     color_mismatch: "This orb is {0}, but the free sockets are: {1}."
-    level_too_high: "The orb is level {0}, but the item is only level {1}."
+    level_too_high: "The orb is level {0}, but the item only takes orbs up to level {1}."
+    character_level: "You need to be level {0} to use this orb."
     empty_socket: "Empty socket: {0}"
   orb_color:
     red: "Red"
@@ -272,6 +273,8 @@ attribute:
 
 tooltip:
   reinforced: "Reinforced +{0}"
+  orb_limit: "Orbs up to level {0}"
+  required_level: "Requires level {0}"
   level: "Level {0}"
 
 menu:
@@ -382,20 +385,34 @@ shop:
 
 # Reinforcing gear and working with orbs
 refining:
-  title: "Reinforcing and orbs"
-  open: "Reinforce gear, work with orbs"
+  title: "Reinforcing"
+  title_orbs: "Working with orbs"
   info:
-    gear: "Gear: click to reinforce by one step"
-    orbs: "Orbs: left click merges, right click converts"
+    title: "Put an item in"
+    material: "Material comes from your inventory"
+  wrong_item: "Your job works on: {0}"
+  kind:
+    weapon: "Weapons"
+    armor: "Armor"
+    accessories: "Rings and necklaces"
+    orbs: "Orbs"
+  step: "Step +{0}"
+  step_done: "Done"
+  bonus: "Base stats +{0} %"
+  orb_limit: "Orbs up to level {0}"
+  after: "After the step"
+  reinforce: "Reinforce"
   finished: "Fully reinforced"
-  next: "Step +{0}: base stats +{1} %"
   cost: "{0} {1}"
   job_level: "Requires job level {0}"
+  job_required: "Only these jobs can work here: {0}"
   missing: "Missing material: {0}"
   too_few: "Orbs required: {0}"
   no_other: "No other orbs of this color"
-  merge: "Left click: merge {0}, level {1}"
-  reroll: "Right click: convert into another orb"
+  merge: "Merge"
+  merge_highest: "Highest level"
+  reroll: "Convert"
+  reroll_result: "Random orb of the same color, level {0}"
 
 # Food, potions and coatings
 supplies:

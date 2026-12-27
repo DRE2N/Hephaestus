@@ -7,12 +7,13 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import crafting_art as art
 
 ASSETS = Path("src/wardrobe/assets/hephaestus")
 ICONS = ("browse", "sell", "orders", "collection", "filter", "swap", "coin", "confirm")
+STEPS = ("step", "step_done", "step_off")
 SELLING, WANTED = 1.18, .92
 
 
@@ -70,6 +71,43 @@ def trade():
     return finish(image)
 
 
+def arrow(image, x, y):
+    mask = Image.new("L", image.size, 0)
+    points = ((4, 2.5), (6.4, 2.5), (11.5, 8), (6.4, 13.5), (4, 13.5), (7.6, 8))
+    ImageDraw.Draw(mask).polygon([(art.px(x + dx), art.px(y + dy)) for dx, dy in points], fill=255)
+    image.paste(art.bristles(image.size, art.CREAM), (0, 0), art.rough(mask, .3))
+
+
+def reinforcing():
+    image = start()
+    y = art.at(0, 1)[1] + 8
+    art.dry_line(image, art.segment((22, y), (154, y)), 1.6, (150, 166, 172), 190)
+    art.ember_wash(image, 88, art.at(0, 3)[1] + 8, 78, 26, 220)
+    art.result_slot(image, *art.at(1, 3))
+    arrow(image, *art.at(2, 3))
+    art.cell(image, *art.at(3, 3), .9)
+    art.cell(image, *art.at(5, 3), .9)
+    art.key(image, *art.at(7, 3), True)
+    art.key(image, *art.at(4, 5))
+    return finish(image)
+
+
+def orb_work():
+    image = start()
+    left, middle = art.at(1, 3)
+    art.ember_wash(image, 88, middle + 8, 78, 32, 220)
+    for row in (2, 4):
+        x, y = art.at(3, row)
+        art.dry_line(image, art.segment((left + 20, middle + 8), (x - 2, y + 8)), 1.4, (150, 166, 172), 190)
+        art.cell(image, x, y, .9)
+        arrow(image, *art.at(4, row))
+        art.cell(image, *art.at(5, row), .9)
+        art.key(image, *art.at(7, row), True)
+    art.result_slot(image, left, middle)
+    art.key(image, *art.at(4, 5))
+    return finish(image)
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -112,6 +150,14 @@ def main():
     icons = {name: art.icon(name) for name in ICONS}
     for name, image in icons.items():
         save_icon(ASSETS, "hephaestus", f"menu/{name}", image)
+    # Painted last, so that the other pictures keep their random strokes
+    benches = {"reinforcing": reinforcing(), "orb_work": orb_work()}
+    for name, image in benches.items():
+        save_panel(ASSETS, "hephaestus", name, image)
+    panels |= benches
+    for name in STEPS:
+        icons[name] = art.icon(name)
+        save_icon(ASSETS, "hephaestus", f"menu/{name}", icons[name])
     if len(sys.argv) > 1:
         def item(path):
             return Image.open(ASSETS / f"textures/item/{path}.png").convert("RGBA")
@@ -124,8 +170,11 @@ def main():
             "shop": {(4, 5): icons["coin"]},
             "offers": {(2, 5): icons["orders"], (6, 5): icons["sell"], (0, 3): icons["coin"], (1, 3): icons["coin"]},
             "trade": {(1, 3): minus, (2, 3): stack, (3, 3): plus, (5, 3): minus, (6, 3): icons["coin"], (7, 3): plus, (4, 5): icons["confirm"]},
+            "reinforcing": {(2, 1): icons["step_done"], (3, 1): icons["step_done"], (4, 1): icons["step"], (5, 1): icons["step_off"],
+                            (6, 1): icons["step_off"], (7, 3): item("crafting/craft"), (4, 5): item("crafting/unknown")},
+            "orb_work": {(7, 2): icons["confirm"], (7, 4): icons["swap"], (5, 4): item("crafting/unknown"), (4, 5): item("crafting/unknown")},
         }
-        sheet = Image.new("RGBA", (art.W * art.S * 4 + 60, art.H * art.S))
+        sheet = Image.new("RGBA", ((art.W * art.S + 20) * len(panels), art.H * art.S))
         for index, (name, image) in enumerate(panels.items()):
             preview = image.convert("RGBA")
             if name == "market":
