@@ -34,6 +34,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.text.MessageFormat;
@@ -84,6 +85,25 @@ public class HItemStack {
         loadDataFromNBT();
         reconcileSocketUpgrades();
         update();
+    }
+
+    private HItemStack(ItemStack stack, HItem item) {
+        this.item = item;
+        this.stack = stack;
+        initSockets();
+        loadDataFromNBT();
+        reconcileSocketUpgrades();
+    }
+
+    /** Reads the data of a stack from a copy, without rolling, updating or changing anything. */
+    public static HItemStack read(HItem item, ItemStack stack) {
+        ItemStack copy = stack.copy();
+        CustomData custom = copy.get(DataComponents.CUSTOM_DATA);
+        if (custom != null) {
+            // Copies of a stack share their custom data
+            copy.set(DataComponents.CUSTOM_DATA, CustomData.of(custom.copyTag()));
+        }
+        return new HItemStack(copy, item);
     }
 
     public ItemStack getVanillaStack() {
@@ -401,7 +421,6 @@ public class HItemStack {
         if (item.isVanilla()) {
             return;
         }
-        TranslationStore<MessageFormat> translationRegistry = Hephaestus.INSTANCE.getTranslationManager().getTranslationRegistry();
         String id = item.getKey().toString().replace(":", ".");
         net.minecraft.network.chat.Component nameComponent = net.minecraft.network.chat.Component.translatable("hephaestus.item." + id + ".name");
         if (!playerAddedName.isEmpty()) {
@@ -412,6 +431,14 @@ public class HItemStack {
         if (item.getItemModel() != null) {
             stack.set(DataComponents.ITEM_MODEL, item.getItemModel());
         }
+        stack.set(DataComponents.LORE, new ItemLore(plainLore()));
+        saveChanges();
+    }
+
+    /** The description that is stored on the item. Players with the resource pack see the one from ItemTooltip. */
+    public List<net.minecraft.network.chat.Component> plainLore() {
+        TranslationStore<MessageFormat> translationRegistry = Hephaestus.INSTANCE.getTranslationManager().getTranslationRegistry();
+        String id = item.getKey().toString().replace(":", ".");
         List<net.minecraft.network.chat.Component> lore = new ArrayList<>();
         if (itemLevel != 0) {
             Component verticalLine = Component.text(" | ", NamedTextColor.DARK_GRAY);
@@ -445,56 +472,22 @@ public class HItemStack {
             // Color line
             lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.upgrade.color", NamedTextColor.DARK_GRAY)
                     .append(item.getOrbColor().displayComponent())));
-            String upgradeId = item.getGrantedUpgradeId();
-            if (upgradeId != null) {
-                var up = item.getPlugin().getLibrary().getUpgrade(upgradeId);
-                if (up instanceof HAttributeModifyingUpgrade attr) {
-                    var def = attr.getAttributeDefinition();
-                    if (!def.isEmpty()) {
-                        lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.upgrade.grants", NamedTextColor.DARK_GRAY)));
-                        for (var entry : def.entrySet()) {
-                            var holderKeyOpt = entry.getKey().unwrapKey();
-                            if (holderKeyOpt.isEmpty()) continue;
-                            String keyStr = holderKeyOpt.get().identifier().toString();
-                            // Determine level-relevant modifiers (exact or nearest lower) like roll() does
-                            var perLevel = entry.getValue();
-                            Map<double[], Integer> levelModifiers = perLevel.get(itemLevel);
-                            if (levelModifiers == null) {
-                                int best = Integer.MIN_VALUE;
-                                for (Integer defined : perLevel.keySet()) {
-                                    if (defined <= itemLevel && defined > best) best = defined;
-                                }
-                                if (best != Integer.MIN_VALUE) {
-                                    levelModifiers = perLevel.get(best);
-                                }
-                            }
-                            if (levelModifiers == null || levelModifiers.isEmpty()) continue;
-                            double min = Double.POSITIVE_INFINITY;
-                            double max = Double.NEGATIVE_INFINITY;
-                            for (double[] range : levelModifiers.keySet()) {
-                                if (range.length >= 2) {
-                                    if (range[0] < min) min = range[0];
-                                    if (range[1] > max) max = range[1];
-                                }
-                            }
-                            if (min == Double.POSITIVE_INFINITY || max == Double.NEGATIVE_INFINITY) continue;
-                            String display = getAttributeTranslationKey(keyStr);
-                            boolean single = Math.abs(min - max) < 1e-9;
-                            String rangeNumber = single ? formatNumber(min) : (formatNumber(min) + "-" + formatNumber(max));
-                            boolean negativeRange = max <= 0; // whole range non-positive
-                            NamedTextColor numberColor = negativeRange ? NamedTextColor.RED : NamedTextColor.GREEN;
-                            String prefix = negativeRange ? "" : "+"; // only prepend + for positive-only ranges
-                            Component line = Component.text("● ", item.getOrbColor().getTextColor())
-                                    .append(Component.text(prefix + rangeNumber + " ", numberColor))
-                                    .append(Component.translatable(display, NamedTextColor.GRAY));
-                            lore.add(PaperAdventure.asVanilla(line));
-                        }
-                    }
-                }
+            Map<String, double[]> ranges = getGrantedRanges();
+            if (ranges != null) {
+                lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.upgrade.grants", NamedTextColor.DARK_GRAY)));
+                ranges.forEach((key, range) -> {
+                    boolean negativeRange = range[1] <= 0; // whole range non-positive
+                    NamedTextColor numberColor = negativeRange ? NamedTextColor.RED : NamedTextColor.GREEN;
+                    String prefix = negativeRange ? "" : "+"; // only prepend + for positive-only ranges
+                    boolean single = Math.abs(range[0] - range[1]) < 1e-9;
+                    String rangeNumber = single ? formatNumber(range[0]) : (formatNumber(range[0]) + "-" + formatNumber(range[1]));
+                    Component line = Component.text("● ", item.getOrbColor().getTextColor())
+                            .append(Component.text(prefix + rangeNumber + " ", numberColor))
+                            .append(Component.translatable(getAttributeTranslationKey(key), NamedTextColor.GRAY));
+                    lore.add(PaperAdventure.asVanilla(line));
+                });
             }
-            stack.set(DataComponents.LORE, new ItemLore(lore));
-            saveChanges();
-            return; // Do not render sockets for orb items
+            return lore; // Do not render sockets for orb items
         }
 
         // Base attributes section (always shown if present)
@@ -557,8 +550,47 @@ public class HItemStack {
                 }
             }
         }
-        stack.set(DataComponents.LORE, new ItemLore(lore));
-        saveChanges();
+        return lore;
+    }
+
+    /** Lowest and highest value of every attribute this orb grants at its level, or null if it grants none. */
+    public Map<String, double[]> getGrantedRanges() {
+        String upgradeId = item.getGrantedUpgradeId();
+        if (upgradeId == null || !(item.getPlugin().getLibrary().getUpgrade(upgradeId) instanceof HAttributeModifyingUpgrade upgrade)
+                || upgrade.getAttributeDefinition().isEmpty()) {
+            return null;
+        }
+        Map<String, double[]> ranges = new LinkedHashMap<>();
+        for (var entry : upgrade.getAttributeDefinition().entrySet()) {
+            var key = entry.getKey().unwrapKey();
+            if (key.isEmpty()) continue;
+            // Exact level or the nearest lower one, like roll() does
+            var perLevel = entry.getValue();
+            Map<double[], Integer> levelModifiers = perLevel.get(itemLevel);
+            if (levelModifiers == null) {
+                int best = Integer.MIN_VALUE;
+                for (Integer defined : perLevel.keySet()) {
+                    if (defined <= itemLevel && defined > best) best = defined;
+                }
+                levelModifiers = perLevel.get(best);
+            }
+            if (levelModifiers == null) continue;
+            double min = Double.POSITIVE_INFINITY;
+            double max = Double.NEGATIVE_INFINITY;
+            for (double[] range : levelModifiers.keySet()) {
+                if (range.length >= 2) {
+                    min = Math.min(min, range[0]);
+                    max = Math.max(max, range[1]);
+                }
+            }
+            if (min == Double.POSITIVE_INFINITY) continue;
+            ranges.put(key.get().identifier().toString(), new double[]{min, max});
+        }
+        return ranges;
+    }
+
+    public String getPlayerAddedFlavourText() {
+        return playerAddedFlavourText;
     }
 
     private void loadDataFromNBT() {
@@ -764,7 +796,7 @@ public class HItemStack {
         return String.format("%.2f", d);
     }
 
-    private static String getAttributeTranslationKey(String key) {
+    public static String getAttributeTranslationKey(String key) {
         String translation = "hephaestus.attribute." + key.replace(':', '.').replace('.', '_')
                 .toLowerCase(Locale.ROOT).replace(" ", "_") +
                 ".name";

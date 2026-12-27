@@ -1,0 +1,43 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\uf901": -1,
+        "\uf902": -2,
+        "\uf904": -4,
+        "\uf908": -8,
+        "\uf910": -16,
+        "\uf920": -32,
+        "\uf940": -64,
+        "\uf980": -128,
+        "\ufa01": 1,
+        "\ufa02": 2,
+        "\ufa04": 4,
+        "\ufa08": 8,
+        "\ufa10": 16,
+        "\ufa20": 32,
+        "\ufa40": 64,
+        "\ufa80": 128
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "hephaestus:font/item_sockets.png",
+      "height": 8,
+      "ascent": 7,
+      "chars": [
+        "\ue000\ue001"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "hephaestus:font/item_divider.png",
+      "height": 5,
+      "ascent": 5,
+      "chars": [
+        "\ue002"
+      ]
+    }
+  ]
+}

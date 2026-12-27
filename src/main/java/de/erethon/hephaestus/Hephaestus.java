@@ -30,6 +30,7 @@ import de.erethon.hephaestus.listeners.StarterGearListener;
 import de.erethon.hephaestus.shops.ShopDatabaseManager;
 import de.erethon.hephaestus.shops.ShopManager;
 import de.erethon.hephaestus.shops.commands.ShopCommand;
+import de.erethon.hephaestus.tooltip.TooltipListener;
 import de.erethon.hephaestus.translations.TranslationManager;
 import de.erethon.hephaestus.web.WebAuctionHouseServer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -71,6 +72,7 @@ public final class Hephaestus extends JavaPlugin {
     private WebAuctionHouseServer webAuctionHouseServer;
     private CosmeticWardrobe cosmeticWardrobe;
     private Accessories accessories;
+    private TooltipListener tooltips;
 
     public Hephaestus(HItemLibrary itemLibrary) {
         super();
@@ -134,6 +136,9 @@ public final class Hephaestus extends JavaPlugin {
             getLogger().log(Level.SEVERE, "Could not load the wardrobe", exception);
         }
 
+        tooltips = new TooltipListener(this);
+        tooltips.enable();
+
         accessories = new Accessories(this);
         accessories.enable();
 
@@ -169,6 +174,9 @@ public final class Hephaestus extends JavaPlugin {
         closeCraftingMenus();
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();
+        }
+        if (tooltips != null) {
+            tooltips.close();
         }
         if (accessories != null) {
             accessories.close();

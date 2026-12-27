@@ -89,6 +89,11 @@ val rheaPackFragment by tasks.registering(Zip::class) {
     archiveFileName.set("hephaestus-wardrobe-pack.zip")
     from(rheaOutput.map { it.dir("pack") })
     from("src/wardrobe")
+    from("src/main/rhea/assets") {
+        include("AlegreyaSans-Bold.ttf", "AlegreyaSans-Medium.ttf")
+        rename { it.lowercase() }
+        into("assets/hephaestus/font")
+    }
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
