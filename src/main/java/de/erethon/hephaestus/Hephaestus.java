@@ -2,6 +2,8 @@ package de.erethon.hephaestus;
 
 import de.erethon.bedrock.database.BedrockDBConnection;
 import de.erethon.hecate.Hecate;
+import de.erethon.hephaestus.refining.Refining;
+import de.erethon.hephaestus.supplies.Supplies;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseDatabaseManager;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.commands.AuctionHouseCommand;
@@ -30,6 +32,7 @@ import de.erethon.hephaestus.listeners.StarterGearListener;
 import de.erethon.hephaestus.shops.ShopDatabaseManager;
 import de.erethon.hephaestus.shops.ShopManager;
 import de.erethon.hephaestus.shops.commands.ShopCommand;
+import de.erethon.hephaestus.testgear.TestGear;
 import de.erethon.hephaestus.tooltip.TooltipListener;
 import de.erethon.hephaestus.translations.TranslationManager;
 import de.erethon.hephaestus.web.WebAuctionHouseServer;
@@ -73,6 +76,8 @@ public final class Hephaestus extends JavaPlugin {
     private CosmeticWardrobe cosmeticWardrobe;
     private Accessories accessories;
     private TooltipListener tooltips;
+    private final Refining refining = new Refining(this);
+    private Supplies supplies;
 
     public Hephaestus(HItemLibrary itemLibrary) {
         super();
@@ -111,6 +116,8 @@ public final class Hephaestus extends JavaPlugin {
         translationManager = new TranslationManager(this);
         translationManager.initialize();
 
+        refining.reload();
+
         // Initialize database and job system
         initializeJobSystem();
 
@@ -141,6 +148,10 @@ public final class Hephaestus extends JavaPlugin {
 
         accessories = new Accessories(this);
         accessories.enable();
+        new TestGear(this).enable();
+
+        supplies = new Supplies(this);
+        supplies.enable();
 
         ItemInteractionOverrideListener interactionOverrideListener = new ItemInteractionOverrideListener(this);
         Bukkit.getPluginManager().registerEvents(interactionOverrideListener, this);
@@ -177,6 +188,9 @@ public final class Hephaestus extends JavaPlugin {
         }
         if (tooltips != null) {
             tooltips.close();
+        }
+        if (supplies != null) {
+            supplies.close();
         }
         if (accessories != null) {
             accessories.close();
@@ -242,6 +256,14 @@ public final class Hephaestus extends JavaPlugin {
             getLogger().severe("Failed to initialize job system: " + e.getMessage());
             e.printStackTrace();
         }
+    }
+
+    public Refining getRefining() {
+        return refining;
+    }
+
+    public Accessories getAccessories() {
+        return accessories;
     }
 
     public HItemLibrary getLibrary() {

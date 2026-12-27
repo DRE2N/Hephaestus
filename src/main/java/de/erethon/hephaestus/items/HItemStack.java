@@ -1,5 +1,8 @@
 package de.erethon.hephaestus.items;
 
+import de.erethon.hephaestus.refining.RefiningConfig;
+import de.erethon.hephaestus.supplies.ItemBonus;
+import java.util.TreeMap;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.orbs.OrbColor;
 import de.erethon.hephaestus.items.orbs.OrbSocket;
@@ -47,10 +50,16 @@ public class HItemStack {
 
     private static final MiniMessage miniMessage = MiniMessage.miniMessage();
 
+    /** Multiplies the power of whoever holds the weapon. 100 changes nothing. */
+    public static final String WEAPON_STRENGTH = "hephaestus:weapon_strength";
+    private static final List<Identifier> POWER = List.of(Identifier.withDefaultNamespace("advantage_physical"),
+            Identifier.withDefaultNamespace("advantage_magical"));
+
     private HItem item;
     private int itemLevel = 0;
     private HRarity rarity = HRarity.COMMON;
     private int maxUpgrades = 0;
+    private int reinforcement = 0;
     private String playerAddedFlavourText = "";
     private String playerAddedName = "";
     private final List<HRolledUpgrade> upgrades = new ArrayList<>();
@@ -151,6 +160,44 @@ public class HItemStack {
      */
     public Map<String, Double> getRolledBaseAttributes() {
         return Collections.unmodifiableMap(rolledBaseAttributes);
+    }
+
+    /** The base attributes with everything that smiths added. */
+    public Map<String, Double> getBaseAttributes() {
+        double factor = Hephaestus.INSTANCE.getRefining().config().factor(reinforcement);
+        Map<String, Double> values = new TreeMap<>();
+        rolledBaseAttributes.forEach((key, value) -> values.put(key, value * factor));
+        return values;
+    }
+
+    /** Values that all items of a kind share follow the item file, also on items that already exist. */
+    private void updateFixedAttributes() {
+        if (item == null || !item.hasBaseAttributes()) {
+            return;
+        }
+        rolledBaseAttributes.keySet().retainAll(item.getBaseAttributeDefinitions().keySet());
+        for (String key : item.getBaseAttributeDefinitions().keySet()) {
+            Double value = item.fixedBaseAttribute(key, itemLevel);
+            if (value != null) {
+                rolledBaseAttributes.put(key, value);
+            }
+        }
+    }
+
+    /** How often a smith has improved the item. */
+    public int getReinforcement() {
+        return reinforcement;
+    }
+
+    public void setReinforcement(int reinforcement) {
+        this.reinforcement = Math.clamp(reinforcement, 0, RefiningConfig.MOST_STEPS);
+        // Copies of a stack share their custom data, and saving writes into it
+        if (stack.has(DataComponents.CUSTOM_DATA)) {
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stack.get(DataComponents.CUSTOM_DATA).copyTag()));
+        }
+        saveChanges();
+        rebuildAttributes();
+        updateVisuals();
     }
 
     public int getItemLevel() {
@@ -491,17 +538,27 @@ public class HItemStack {
         }
 
         // Base attributes section (always shown if present)
-        if (!rolledBaseAttributes.isEmpty()) {
+        Map<String, Double> baseAttributes = getBaseAttributes();
+        if (reinforcement > 0) {
+            lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.tooltip.reinforced", NamedTextColor.GOLD, Component.text(reinforcement))));
+        }
+        ItemBonus bonus = item.getBonus();
+        if (bonus != null) {
             lore.add(PaperAdventure.asVanilla(Component.empty()));
-            List<String> baseAttrKeys = new ArrayList<>(rolledBaseAttributes.keySet());
-            baseAttrKeys.sort(String::compareTo);
-            for (String key : baseAttrKeys) {
-                double value = rolledBaseAttributes.get(key);
+            lore.add(PaperAdventure.asVanilla(Component.translatable("hephaestus.supplies.kind." + bonus.kind().key(), NamedTextColor.GRAY, Component.text(bonus.minutes()))));
+            bonus.attributes().forEach((key, value) -> lore.add(PaperAdventure.asVanilla(
+                    Component.text((value < 0 ? "" : "+") + formatNumber(value) + " ", value < 0 ? NamedTextColor.RED : NamedTextColor.GREEN)
+                            .append(Component.translatable(getAttributeTranslationKey(key), NamedTextColor.GRAY)))));
+        }
+        if (!baseAttributes.isEmpty()) {
+            lore.add(PaperAdventure.asVanilla(Component.empty()));
+            for (String key : baseAttributes.keySet()) {
+                double value = baseAttributes.get(key);
                 String display = getAttributeTranslationKey(key);
                 String numberStr = formatNumber(value);
                 boolean negative = value < 0;
                 NamedTextColor numberColor = negative ? NamedTextColor.RED : NamedTextColor.GREEN;
-                String prefix = negative ? "" : "+";
+                String prefix = negative || key.equals(WEAPON_STRENGTH) ? "" : "+";
                 Component line = Component.text(prefix + numberStr + " ", numberColor)
                         .append(Component.translatable(display, NamedTextColor.GRAY));
                 lore.add(PaperAdventure.asVanilla(line));
@@ -624,6 +681,7 @@ public class HItemStack {
             }
         }
         maxUpgrades = data.getInt("maxUpgrades").get();
+        reinforcement = data.getIntOr("reinforcement", 0);
         String n = data.getString("playerAddedName").get();
         if (n != null) playerAddedName = n;
         String f = data.getString("playerAddedFlavourText").get();
@@ -649,6 +707,7 @@ public class HItemStack {
                 }
             }
         }
+        updateFixedAttributes();
         loadUpgradesFromTag(data);
     }
 
@@ -664,6 +723,9 @@ public class HItemStack {
         data.putInt("level", itemLevel);
         data.putString("rarity", rarity.name());
         data.putInt("maxUpgrades", maxUpgrades);
+        if (reinforcement > 0) {
+            data.putInt("reinforcement", reinforcement);
+        }
         data.putString("playerAddedName", playerAddedName == null ? "" : playerAddedName);
         data.putString("playerAddedFlavourText", playerAddedFlavourText == null ? "" : playerAddedFlavourText);
         // Persist sockets
@@ -714,11 +776,22 @@ public class HItemStack {
         if (item == null) return;
         ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
         int uniqueCounter = 0; // ensure unique modifier IDs when multiple of same attribute
+        // Armor only counts while it is worn, not in a hand.
+        var equippable = stack.get(DataComponents.EQUIPPABLE);
+        EquipmentSlotGroup slots = equippable != null && equippable.slot().isArmor() ? EquipmentSlotGroup.ARMOR : EquipmentSlotGroup.ANY;
         // Modifier IDs are unique across all equipped items, not just within one item.
         String itemPath = item.getKey().getNamespace() + "/" + item.getKey().getPath() + "/";
 
         // Add rolled base attributes first
-        for (Map.Entry<String, Double> entry : rolledBaseAttributes.entrySet()) {
+        for (Map.Entry<String, Double> entry : getBaseAttributes().entrySet()) {
+            if (entry.getKey().equals(WEAPON_STRENGTH)) {
+                for (Identifier power : POWER) {
+                    Identifier id = Identifier.parse("hephaestus:" + itemPath + "strength-" + power.getPath());
+                    BuiltInRegistries.ATTRIBUTE.get(power).ifPresent(attribute -> builder.add(attribute,
+                            new AttributeModifier(id, entry.getValue() / 100 - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL), EquipmentSlotGroup.MAINHAND));
+                }
+                continue;
+            }
             try {
                 Identifier rl = Identifier.parse(entry.getKey());
                 var holderOpt = BuiltInRegistries.ATTRIBUTE.get(rl);
@@ -731,7 +804,7 @@ public class HItemStack {
                     continue;
                 }
                 AttributeModifier modifier = new AttributeModifier(modifierId, entry.getValue(), AttributeModifier.Operation.ADD_VALUE);
-                builder.add(holderOpt.get(), modifier, EquipmentSlotGroup.ANY);
+                builder.add(holderOpt.get(), modifier, slots);
             } catch (Exception ignored) {
             }
         }
@@ -756,7 +829,7 @@ public class HItemStack {
                         continue;
                     }
                     AttributeModifier modifier = new AttributeModifier(modifierId, val, AttributeModifier.Operation.ADD_VALUE);
-                    builder.add(holderOpt.get(), modifier, EquipmentSlotGroup.ANY);
+                    builder.add(holderOpt.get(), modifier, slots);
                 } catch (Exception ignored) {
                 }
             }

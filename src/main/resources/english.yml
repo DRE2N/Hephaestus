@@ -209,6 +209,8 @@ upgrade:
 
 # Attributes
 attribute:
+  hephaestus_weapon_strength:
+    name: "Weapon strength"
   advantage_physical:
     name: "Physical Damage"
   advantage_magical:
@@ -269,6 +271,7 @@ attribute:
     name: "Safe Fall Distance"
 
 tooltip:
+  reinforced: "Reinforced +{0}"
   level: "Level {0}"
 
 menu:
@@ -376,3 +379,50 @@ shop:
   inventory_full: "You do not have enough room."
   none_carried: "You do not have this item with you."
   no_economy: "Trading is currently unavailable."
+
+# Reinforcing gear and working with orbs
+refining:
+  title: "Reinforcing and orbs"
+  open: "Reinforce gear, work with orbs"
+  info:
+    gear: "Gear: click to reinforce by one step"
+    orbs: "Orbs: left click merges, right click converts"
+  finished: "Fully reinforced"
+  next: "Step +{0}: base stats +{1} %"
+  cost: "{0} {1}"
+  job_level: "Requires job level {0}"
+  missing: "Missing material: {0}"
+  too_few: "Orbs required: {0}"
+  no_other: "No other orbs of this color"
+  merge: "Left click: merge {0}, level {1}"
+  reroll: "Right click: convert into another orb"
+
+# Food, potions and coatings
+supplies:
+  kind:
+    food: "Meal • {0} min"
+    potion: "Potion • {0} min"
+    coating: "Weapon oil • {0} min"
+  started: "{0} active: {1} min"
+  ended: "{0} ran out"
+  pouch: "Material pouch received"
+testgear:
+  title: "Test Equipment"
+  choose: "For your discipline"
+  close: "Close"
+  remove: "Remove test equipment"
+  level: "Level {0}"
+  usage: "/testgear [starter|copper|iron|steel|best|clear] [player]"
+  character_required: "Choose a character with a discipline first."
+  combat_mode: "Leave combat mode first."
+  too_low: "The character must be level {0}."
+  missing: "An item is missing on this server. See the console."
+  no_space: "Free {0} inventory slots first."
+  given: "{0} put on for {1}."
+  removed: "Test equipment of {0} removed."
+  set:
+    starter: "Starter, no orbs"
+    copper: "Copper"
+    iron: "Iron"
+    steel: "Steel"
+    best: "Steel +5, best orbs"

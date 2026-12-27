@@ -1,6 +1,8 @@
 package de.erethon.hephaestus.jobs.crafting.gui;
 
 import de.erethon.hecate.data.HCharacter;
+import de.erethon.hephaestus.menu.MenuStyle;
+import de.erethon.hephaestus.refining.RefiningMenu;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.events.HJobCraftItemEvent;
 import de.erethon.hephaestus.items.HItemStack;
@@ -85,6 +87,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
 
     // Row 6: Navigation and utility buttons (slots 45-53)
     private static final int DISCOVERY_BUTTON_SLOT = 45;
+    private static final int REFINING_BUTTON_SLOT = 46;
     private static final int PREV_PAGE_SLOT = 48;
     private static final int NEXT_PAGE_SLOT = 50;
 
@@ -124,6 +127,7 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         }
 
         setupDiscoveryButton();
+        setupRefiningButton();
         setupCraftButton();
         setupResultSlot();
         setupQuantityControls();
@@ -189,6 +193,11 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     private void setupDiscoveryButton() {
         inventory.setItem(DISCOVERY_BUTTON_SLOT, CraftingMenuStyle.icon("research", message("gui.discovery.title"),
                 message("gui.discovery.lore1"), message("gui.discovery.lore2")));
+    }
+
+    private void setupRefiningButton() {
+        inventory.setItem(REFINING_BUTTON_SLOT, MenuStyle.icon("menu/swap", MenuStyle.message(player, "refining.title"),
+                List.of(MenuStyle.message(player, "refining.open"))));
     }
 
     private void setupCraftButton() {
@@ -372,6 +381,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                 adjustQuantity(event.getClick() == ClickType.SHIFT_LEFT ? 10 : 1);
             } else if (slot == DISCOVERY_BUTTON_SLOT) {
                 new RecipeDiscoveryGUI(plugin, player).open();
+            } else if (slot == REFINING_BUTTON_SLOT) {
+                Bukkit.getScheduler().runTask(plugin, () -> new RefiningMenu(plugin, player).open());
             } else if (slot == CRAFT_BUTTON_SLOT) {
                 if (selectedRecipe != null && canCraftQuantity()) {
                     startCrafting();

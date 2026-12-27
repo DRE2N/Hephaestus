@@ -306,6 +306,23 @@ public final class Accessories implements Listener {
         }
     }
 
+    /** @return the worn items of the current character, or null without a usable character */
+    public Map<AccessorySlot, ItemStack> worn(Player player) {
+        HCharacter character = usableCharacter(player);
+        return character == null ? null : load(player, character);
+    }
+
+    /** Replaces everything that is worn. The caller takes care of the old items. */
+    public void wear(Player player, Map<AccessorySlot, ItemStack> worn) {
+        HCharacter character = usableCharacter(player);
+        if (character == null) {
+            return;
+        }
+        closeMenu(player);
+        save(player, character, worn);
+        applyStats(player, character, worn);
+    }
+
     private void applyStats(Player player, HCharacter character, Map<AccessorySlot, ItemStack> worn) {
         removeStats(player);
         worn.forEach((slot, item) -> {

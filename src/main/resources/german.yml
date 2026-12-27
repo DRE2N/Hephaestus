@@ -209,6 +209,8 @@ upgrade:
 
 # Attributes
 attribute:
+  hephaestus_weapon_strength:
+    name: "Waffenstärke"
   advantage_physical:
     name: "Physischer Schaden"
   advantage_magical:
@@ -269,6 +271,7 @@ attribute:
     name: "Sichere Fallhöhe"
 
 tooltip:
+  reinforced: "Verstärkt +{0}"
   level: "Stufe {0}"
 
 menu:
@@ -376,3 +379,50 @@ shop:
   inventory_full: "Du hast nicht genug Platz."
   none_carried: "Du hast diesen Gegenstand nicht dabei."
   no_economy: "Der Handel ist gerade nicht verfügbar."
+
+# Reinforcing gear and working with orbs
+refining:
+  title: "Verstärken und Orbs"
+  open: "Ausrüstung verstärken, Orbs bearbeiten"
+  info:
+    gear: "Ausrüstung: Klick verstärkt um eine Stufe"
+    orbs: "Orbs: Linksklick vereint, Rechtsklick wandelt um"
+  finished: "Vollständig verstärkt"
+  next: "Stufe +{0}: Grundwerte +{1} %"
+  cost: "{0} {1}"
+  job_level: "Benötigt Berufsstufe {0}"
+  missing: "Fehlendes Material: {0}"
+  too_few: "Benötigte Orbs: {0}"
+  no_other: "Keine anderen Orbs dieser Farbe"
+  merge: "Linksklick: {0} vereinen, Stufe {1}"
+  reroll: "Rechtsklick: in anderen Orb umwandeln"
+
+# Food, potions and coatings
+supplies:
+  kind:
+    food: "Mahlzeit • {0} Min."
+    potion: "Trank • {0} Min."
+    coating: "Waffenöl • {0} Min."
+  started: "{0} aktiv: {1} Min."
+  ended: "{0} abgelaufen"
+  pouch: "Materialbeutel erhalten"
+testgear:
+  title: "Testausrüstung"
+  choose: "Passend zu deiner Disziplin"
+  close: "Schließen"
+  remove: "Testausrüstung entfernen"
+  level: "Stufe {0}"
+  usage: "/testgear [starter|copper|iron|steel|best|clear] [Spieler]"
+  character_required: "Wähle zuerst einen Charakter mit Disziplin."
+  combat_mode: "Verlasse zuerst den Kampfmodus."
+  too_low: "Dafür muss der Charakter Stufe {0} haben."
+  missing: "Ein Gegenstand fehlt auf diesem Server. Details stehen in der Konsole."
+  no_space: "Mach {0} Plätze im Inventar frei."
+  given: "{0} für {1} angelegt."
+  removed: "Testausrüstung von {0} entfernt."
+  set:
+    starter: "Anfänger, ohne Orbs"
+    copper: "Kupfer"
+    iron: "Eisen"
+    steel: "Stahl"
+    best: "Stahl +5, beste Orbs"

@@ -57,6 +57,7 @@ class PaintedStackTest {
         Hephaestus.INSTANCE = plugin;
         HItemLibrary library = (HItemLibrary) ((Unsafe) unsafe.get(null)).allocateInstance(HItemLibrary.class);
         set(plugin, "itemLibrary", library);
+        set(plugin, "refining", new de.erethon.hephaestus.refining.Refining(plugin));
         TranslationManager translations = new TranslationManager(plugin);
         set(plugin, "translationManager", translations);
         GlobalTranslator.translator().addSource(translations.getTranslationRegistry());

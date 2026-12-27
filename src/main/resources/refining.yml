@@ -1,0 +1,32 @@
+# What smiths, goldsmiths and orbs do beyond recipes.
+# Edited in Hermes -> Items -> Reinforcing and orbs.
+reinforcing:
+  # Every step raises the base stats of an item by this share.
+  bonusPerStep: 0.04
+  # Ingots for each step.
+  steps: [2, 4, 6, 8, 10]
+  # Experience for the job, for every ingot.
+  experience: 8
+  # Which items a job can reinforce, by tag.
+  jobs:
+    weaponsmith: [equipment.weapon]
+    armorsmith: [equipment.armor]
+    goldsmith: [accessories]
+  # The ingot by the level of the item.
+  materials:
+    1: erethon:copper_ingot
+    10: erethon:iron_ingot
+    20: erethon:steel_ingot
+    30: erethon:titanium_ingot
+    40: erethon:adamantite_ingot
+    50: erethon:mithril_ingot
+orbs:
+  job: goldsmith
+  shards:
+    red: erethon:red_orb_shard
+    blue: erethon:blue_orb_shard
+    green: erethon:green_orb_shard
+  # Equal orbs become one of a higher level.
+  merge: {orbs: 3, shards: 1, levels: 2, maxLevel: 20, experience: 40}
+  # An orb becomes another one of the same color and level.
+  reroll: {shards: 2, experience: 15}

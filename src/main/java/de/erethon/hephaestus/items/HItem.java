@@ -33,6 +33,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.CustomData;
+import de.erethon.hephaestus.supplies.ItemBonus;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -86,6 +87,10 @@ public class HItem {
     // Base attributes (especially for armor) - supports level-based random ranges
     // Map: attributeKey -> level -> (range -> weight)
     private final Map<String, Map<Integer, Map<double[], Integer>>> baseAttributeDefinitions = new HashMap<>();
+
+    // Bonus for a while when it is used, and what it is worth for the war chest
+    private ItemBonus bonus = null;
+    private int warSupplies = 0;
 
     // Blocks
     private float breakSpeedModifier = 1.0f;
@@ -458,6 +463,31 @@ public class HItem {
         return !baseAttributeDefinitions.isEmpty();
     }
 
+    /** The value of a base attribute that every item of this level has, or null if it is rolled or not defined. */
+    public @Nullable Double fixedBaseAttribute(String attribute, int level) {
+        Map<Integer, Map<double[], Integer>> perLevel = baseAttributeDefinitions.get(attribute);
+        if (perLevel == null) {
+            return null;
+        }
+        Integer defined = perLevel.keySet().stream().filter(from -> from <= level).max(Integer::compare).orElse(null);
+        Map<double[], Integer> ranges = defined == null ? Map.of() : perLevel.get(defined);
+        if (ranges.size() != 1) {
+            return null;
+        }
+        double[] range = ranges.keySet().iterator().next();
+        return range[0] == range[1] ? range[0] : null;
+    }
+
+    /** What using this item does for a while, or null. */
+    public @Nullable ItemBonus getBonus() {
+        return bonus;
+    }
+
+    /** Supplies for the war chest of an alliance, or 0. */
+    public int getWarSupplies() {
+        return warSupplies;
+    }
+
     /**
      * Rolls base attributes for the given item level.
      * @param level the item level to roll attributes for
@@ -731,6 +761,12 @@ public class HItem {
                                 int level;
                                 try { level = Integer.parseInt(levelKey); } catch (NumberFormatException ex) { continue; }
 
+                                // A single number is the same for every item of this level
+                                if (perAttribute.get(levelKey) instanceof Number fixed) {
+                                    levelModifiers.put(level, Map.of(new double[]{fixed.doubleValue(), fixed.doubleValue()}, 1));
+                                    continue;
+                                }
+
                                 // Check if it's a list-based config (with min/max/weight entries)
                                 List<Map<?, ?>> rangeList = perAttribute.getMapList(levelKey);
                                 if (!rangeList.isEmpty()) {
@@ -785,6 +821,11 @@ public class HItem {
             }
         }
 
+        bonus = ItemBonus.load(config);
+        if (bonus == null) {
+            ItemBonus.validate(config).forEach(problem -> plugin.getLogger().warning(key + ": " + problem));
+        }
+        warSupplies = Math.max(0, config.getInt("warSupplies"));
         levelWeights = HRandom.loadWeights(config, "random.level");
         if (!levelWeights.isEmpty()) {
             plugin.getLogger().fine("Loaded " + levelWeights.size() + " level weights for item " + key);

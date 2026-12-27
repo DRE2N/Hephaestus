@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.tooltip;
 
+import de.erethon.hephaestus.supplies.ItemBonus;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
@@ -194,11 +195,14 @@ public final class ItemTooltip {
         if (data.getItemLevel() != 0) {
             heading.add(caps(render(Component.translatable("hephaestus.tooltip.level", Component.text(data.getItemLevel())), locale), QUIET, locale));
         }
+        if (data.getReinforcement() > 0) {
+            heading.add(caps(render(Component.translatable("hephaestus.tooltip.reinforced", Component.text(data.getReinforcement())), locale), MenuStyle.GOOD_COLOR, locale));
+        }
         String flavour = translate(id + ".flavour", locale);
         if (!data.getPlayerAddedFlavourText().isEmpty()) {
             flavour += " " + text(MiniMessage.miniMessage().deserialize(data.getPlayerAddedFlavourText()));
         }
-        List<List<Stat>> groups = item.isOrbItem() ? List.of(orbStats(data, locale)) : List.of(baseStats(data, locale), socketStats(data, locale));
+        List<List<Stat>> groups = item.isOrbItem() ? List.of(orbStats(data, locale)) : List.of(bonusStats(item, locale), baseStats(data, locale), socketStats(data, locale));
         return layout(heading, groups, flavour.strip(), rarity.getTooltipColor());
     }
 
@@ -250,8 +254,20 @@ public final class ItemTooltip {
         return lines;
     }
 
+    private static List<Stat> bonusStats(HItem item, Locale locale) {
+        ItemBonus bonus = item.getBonus();
+        if (bonus == null) {
+            return List.of();
+        }
+        List<Stat> stats = new ArrayList<>();
+        stats.add(new Stat(null, null, null, false, render(Component.translatable("hephaestus.supplies.kind." + bonus.kind().key(),
+                Component.text(bonus.minutes())), locale)));
+        bonus.attributes().forEach((key, value) -> stats.add(stat(null, null, key, value, locale)));
+        return stats;
+    }
+
     private static List<Stat> baseStats(HItemStack data, Locale locale) {
-        Map<String, Double> values = data.getRolledBaseAttributes();
+        Map<String, Double> values = data.getBaseAttributes();
         return new TreeSet<>(values.keySet()).stream()
                 .map(key -> stat(null, null, key, values.get(key), locale)).toList();
     }
@@ -296,7 +312,8 @@ public final class ItemTooltip {
     }
 
     private static Stat stat(String icon, TextColor color, String key, double value, Locale locale) {
-        return new Stat(icon, color, signed(value, locale), value < 0, translate(HItemStack.getAttributeTranslationKey(key), locale));
+        String shown = key.equals(HItemStack.WEAPON_STRENGTH) ? number(value, locale) : signed(value, locale);
+        return new Stat(icon, color, shown, value < 0, translate(HItemStack.getAttributeTranslationKey(key), locale));
     }
 
     static String signed(double value, Locale locale) {
