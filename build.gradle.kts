@@ -162,6 +162,7 @@ tasks {
     }
 
     jar {
+        dependsOn(rheaRuntime)
         from({ rheaRuntime.map { zipTree(it) } }) { include("de/erethon/rhea/**", "META-INF/LICENSE") }
         manifest {
             attributes(
