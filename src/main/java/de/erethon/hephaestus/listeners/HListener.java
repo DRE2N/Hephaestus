@@ -216,6 +216,7 @@ public class HListener implements Listener {
             if (target.getItem().hasBaseAttributes()
                     || target.getItem().getTags().stream().anyMatch(tag -> tag.startsWith("equipment."))) {
                 player.sendMessage(Component.translatable("hephaestus.upgrade.orb.no_sockets", NamedTextColor.RED));
+                if (!creative) resendInventory(player);
             }
             return;
         }
@@ -224,11 +225,23 @@ public class HListener implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (!insertOrb(player, target, orb)) return;
+        if (!insertOrb(player, target, orb)) {
+            resendInventory(player);
+            return;
+        }
         org.bukkit.inventory.ItemStack orbsLeft = (orbHeld ? cursor : current).clone();
         orbsLeft.setAmount(orbsLeft.getAmount() - 1);
         event.setCursor(orbHeld ? orbsLeft : target.getBukkitStack());
         event.setCurrentItem(orbHeld ? target.getBukkitStack() : orbsLeft);
+    }
+
+    /** The client has already swapped both items on its own, so it gets everything again once the click is over. */
+    private static void resendInventory(Player player) {
+        Bukkit.getScheduler().runTask(Hephaestus.INSTANCE, () -> {
+            if (player.isOnline()) {
+                player.updateInventory();
+            }
+        });
     }
 
     private static boolean insertOrb(Player player, HItemStack target, HItemStack orb) {
