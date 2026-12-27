@@ -65,17 +65,17 @@ public class EquipmentListener implements Listener {
             }
             return;
         }
-        if (event.getClick() != ClickType.LEFT) {
-            event.setCancelled(true); // Don't care enough to deal with all the edge cases
+        // Taking armor off is always allowed, only the item that would be put on matters
+        ItemStack equipped = switch (event.getClick()) {
+            case LEFT, RIGHT, CREATIVE -> event.getCursor();
+            case NUMBER_KEY -> player.getInventory().getItem(event.getHotbarButton());
+            case SWAP_OFFHAND -> player.getInventory().getItemInOffHand();
+            default -> null;
+        };
+        if (equipped != null && !equipped.isEmpty() && !canUse(equipped, player, hCharacter)) {
+            sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
+            event.setCancelled(true);
             player.updateInventory();
-            return;
-        }
-        // Setting an item in the armor slot, or swapping it with the one already there
-        if (event.getCursor().getType() != Material.AIR) {
-            if (!canUse(event.getCursor(), player, hCharacter)) {
-                sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
-                event.setCancelled(true);
-            }
         }
     }
 
