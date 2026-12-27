@@ -11,22 +11,20 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
 
-public class CraftingCommand extends Command implements TabCompleter {
+public class CraftingCommand extends Command {
 
     private final Hephaestus plugin = Hephaestus.INSTANCE;
 
     public CraftingCommand(@NotNull String name) {
         super(name);
         setDescription("Access the crafting system");
-        setUsage("/crafting [station|discovery|reload|help]");
+        setUsage("/craft [station|discovery|reload|help]");
     }
 
     @Override
@@ -63,7 +61,7 @@ public class CraftingCommand extends Command implements TabCompleter {
                 sendHelpMessage(player);
             }
             default -> {
-                player.sendMessage(Component.text("Unknown subcommand. Use /crafting help for available commands.", NamedTextColor.RED));
+                player.sendMessage(Component.text("Unknown subcommand. Use /craft help for available commands.", NamedTextColor.RED));
             }
         }
 
@@ -93,16 +91,16 @@ public class CraftingCommand extends Command implements TabCompleter {
 
     private void sendHelpMessage(Player player) {
         player.sendMessage(Component.text("=== Crafting System Help ===", NamedTextColor.GOLD));
-        player.sendMessage(Component.text("/crafting station - Open the crafting station", NamedTextColor.YELLOW));
-        player.sendMessage(Component.text("/crafting discovery - Open recipe discovery interface", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/craft station - Open the crafting station", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/craft discovery - Open recipe discovery interface", NamedTextColor.YELLOW));
         if (player.hasPermission("hephaestus.crafting.reload")) {
-            player.sendMessage(Component.text("/crafting reload - Reload all recipes", NamedTextColor.YELLOW));
+            player.sendMessage(Component.text("/craft reload - Reload all recipes", NamedTextColor.YELLOW));
         }
-        player.sendMessage(Component.text("/crafting help - Show this help message", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/craft help - Show this help message", NamedTextColor.YELLOW));
     }
 
     @Override
-    public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+    public @NotNull List<String> tabComplete(@NotNull CommandSender sender, @NotNull String alias, @NotNull String @NotNull [] args) {
         if (args.length == 1) {
             List<String> subCommands = Arrays.asList("station", "discovery", "help");
             if (sender.hasPermission("hephaestus.crafting.reload")) {

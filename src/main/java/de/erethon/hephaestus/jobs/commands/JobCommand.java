@@ -14,15 +14,14 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.util.StringUtil;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
-public class JobCommand extends Command implements TabCompleter {
+public class JobCommand extends Command {
 
     private JobManager jobManager = Hephaestus.INSTANCE.getJobManager();
 
@@ -80,9 +79,6 @@ public class JobCommand extends Command implements TabCompleter {
                 } else {
                     player.sendMessage(Component.text("You don't have permission to unlock recipes.", NamedTextColor.RED));
                 }
-            }
-            case "test" -> {
-                player.getInventory().getItem(0).setAmount(6969);
             }
             default -> showHelp(player);
         }
@@ -232,44 +228,28 @@ public class JobCommand extends Command implements TabCompleter {
     }
 
     @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> completions = new ArrayList<>();
-
+    public @NotNull List<String> tabComplete(@NotNull CommandSender sender, @NotNull String alias, @NotNull String @NotNull [] args) {
+        List<String> options = new ArrayList<>();
+        boolean admin = sender.hasPermission("hephaestus.job.admin");
+        String action = args.length == 0 ? "" : args[0].toLowerCase();
         if (args.length == 1) {
-            List<String> commands = new ArrayList<>(List.of("list", "info", "select", "current", "leave"));
+            options.addAll(List.of("list", "info", "select", "current", "leave"));
             if (sender.hasPermission("hephaestus.job.reload")) {
-                commands.add("reload");
+                options.add("reload");
             }
-            if (sender.hasPermission("hephaestus.job.admin")) {
-                commands.add("unlock");
+            if (admin) {
+                options.add("unlock");
             }
-            completions.addAll(commands.stream()
-                    .filter(cmd -> cmd.toLowerCase().startsWith(args[0].toLowerCase()))
-                    .collect(Collectors.toList()));
-        } else if (args.length == 3) {
-            if (args[1].equalsIgnoreCase("info") || args[1].equalsIgnoreCase("select")) {
-                completions.addAll(jobManager.getAllJobs().stream()
-                        .map(HJob::getId)
-                        .filter(id -> id.toLowerCase().startsWith(args[2].toLowerCase()))
-                        .collect(Collectors.toList()));
-            } else if (args[1].equalsIgnoreCase("unlock")) {
-                // Tab complete online player names
-                completions.addAll(Bukkit.getOnlinePlayers().stream()
-                        .map(Player::getName)
-                        .filter(name -> name.toLowerCase().startsWith(args[2].toLowerCase()))
-                        .collect(Collectors.toList()));
-            }
-        } else if (args.length == 4 && args[1].equalsIgnoreCase("unlock")) {
-            // Tab complete recipe IDs
-            var recipeManager = Hephaestus.INSTANCE.getRecipeManager();
-            completions.addAll(recipeManager.getAllRecipes().stream()
-                    .map(JobRecipe::getId)
-                    .distinct()
-                    .filter(id -> id.toLowerCase().startsWith(args[3].toLowerCase()))
-                    .collect(Collectors.toList()));
+        } else if (args.length == 2 && (action.equals("info") || action.equals("select"))) {
+            jobManager.getAllJobs().forEach(job -> options.add(job.getId()));
+        } else if (args.length == 2 && action.equals("unlock") && admin) {
+            Bukkit.getOnlinePlayers().forEach(online -> options.add(online.getName()));
+        } else if (args.length == 3 && action.equals("unlock") && admin) {
+            Hephaestus.INSTANCE.getRecipeManager().getAllRecipes().stream()
+                    .map(JobRecipe::getId).distinct().sorted().forEach(options::add);
         }
-
-        return completions;
+        return options.isEmpty() ? options
+                : StringUtil.copyPartialMatches(args[args.length - 1], options, new ArrayList<>());
     }
 
     @Override
