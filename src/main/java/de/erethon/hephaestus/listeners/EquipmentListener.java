@@ -27,6 +27,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemBreakEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -293,9 +294,15 @@ public class EquipmentListener implements Listener {
         if (hCharacter == null) {
             return;
         }
+        // Whatever is in the hand, the way out is always open
+        if (hCharacter.isInCastMode()) {
+            hCharacter.switchCastMode(CombatModeReason.HOTKEY, false);
+            event.setCancelled(true);
+            return;
+        }
         // Admin mode, with any stick
         if (event.getOffHandItem().getType() == Material.STICK && event.getPlayer().hasPermission("hecate.castmode.adminbypass")) {
-            hCharacter.switchCastMode(CombatModeReason.HOTKEY, !hCharacter.isInCastMode()); // The ! is important here lol
+            hCharacter.switchCastMode(CombatModeReason.HOTKEY, true);
             event.setCancelled(true);
             return;
         }
@@ -308,10 +315,27 @@ public class EquipmentListener implements Listener {
             return;
         }
         if (!Collections.disjoint(offHandItem.getItem().getTags(), hCharacter.getTraitline().getWeaponTags())) {
-            hCharacter.switchCastMode(CombatModeReason.HOTKEY, !hCharacter.isInCastMode());
+            hCharacter.switchCastMode(CombatModeReason.HOTKEY, true);
             event.setCancelled(true);
             return;
         }
+    }
+
+    @EventHandler
+    private void onWeaponBreak(PlayerItemBreakEvent event) {
+        Player player = event.getPlayer();
+        HCharacter character = Hecate.getInstance().getDatabaseManager().getCurrentCharacter(player);
+        if (character == null || !character.isInCastMode() || !event.getBrokenItem().equals(player.getInventory().getItemInMainHand())) {
+            return;
+        }
+        character.breakWeapon(item -> isWeaponFor(item, character));
+    }
+
+    private static boolean isWeaponFor(ItemStack stack, HCharacter character) {
+        HItemStack item = Hephaestus.getStack(stack);
+        return item != null && item.getItem() != null && item.getItem().getTags() != null && character.getTraitline() != null
+                && item.getRequiredLevel() <= character.getLevel()
+                && !Collections.disjoint(item.getItem().getTags(), character.getTraitline().getWeaponTags());
     }
 
     // Some of these events are rather spammy, so we limit how often we send messages

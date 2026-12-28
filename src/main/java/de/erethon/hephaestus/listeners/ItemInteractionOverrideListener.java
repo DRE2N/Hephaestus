@@ -148,7 +148,7 @@ public class ItemInteractionOverrideListener implements Listener {
         if (!(meta instanceof Damageable damageable) || !damageable.hasDamage()) {
             return null;
         }
-        int maxDurability = base.getType().getMaxDurability();
+        int maxDurability = damageable.hasMaxDamage() ? damageable.getMaxDamage() : base.getType().getMaxDurability();
         if (maxDurability <= 0) {
             return null;
         }
