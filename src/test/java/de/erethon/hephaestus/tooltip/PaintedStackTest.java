@@ -16,11 +16,13 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.registries.VanillaRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import org.bukkit.craftbukkit.CraftRegistry;
 import org.junit.jupiter.api.BeforeAll;
@@ -140,5 +142,32 @@ class PaintedStackTest {
         skill.set(DataComponents.TOOLTIP_STYLE, Identifier.parse("hecate:spell"));
         assertSame(skill, ItemTooltip.paint(skill, Locale.US));
         assertSame(skill, ItemTooltip.restore(skill));
+    }
+
+    @Test
+    void ordinaryVanillaItemsStack() {
+        HItem bread = new HItem(Identifier.parse("minecraft:bread"), Items.BREAD, DataComponentPatch.EMPTY);
+        ItemStack crafted = new ItemStack(Items.BREAD);
+        ItemStack dropped = bread.rollRandomStack().getVanillaStack();
+        assertTrue(ItemStack.isSameItemSameComponents(crafted, dropped), () -> dropped.getComponentsPatch().toString());
+
+        // Bread from before still carries our data
+        CompoundTag data = new CompoundTag();
+        data.putInt("level", 0);
+        data.putString("rarity", "COMMON");
+        data.putInt("maxUpgrades", 0);
+        data.putString("playerAddedName", "");
+        data.putString("playerAddedFlavourText", "");
+        CompoundTag tag = new CompoundTag();
+        tag.putString("hephaestus-id", "minecraft:bread");
+        tag.put("hephaestus-data", data);
+        ItemStack old = new ItemStack(Items.BREAD);
+        CustomData.set(DataComponents.CUSTOM_DATA, old, tag);
+        ItemStack loaded = new HItemStack(bread, old).getVanillaStack();
+        assertTrue(ItemStack.isSameItemSameComponents(crafted, loaded), () -> loaded.getComponentsPatch().toString());
+
+        HItemStack special = new HItemStack(bread);
+        special.setRarity(HRarity.EPIC);
+        assertEquals(HRarity.EPIC, HItemStack.read(bread, special.getVanillaStack()).getRarity());
     }
 }

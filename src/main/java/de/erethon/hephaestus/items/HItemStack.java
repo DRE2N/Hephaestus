@@ -726,7 +726,28 @@ public class HItemStack {
         loadUpgradesFromTag(data);
     }
 
+    /** Ordinary vanilla items carry no data of ours, otherwise they would not stack with crafted or mined ones. */
+    private boolean isPlainVanilla() {
+        if (item == null || !item.isVanilla() || itemLevel != 0 || rarity != HRarity.COMMON || maxUpgrades != 0 || reinforcement != 0
+                || !playerAddedName.isEmpty() || !playerAddedFlavourText.isEmpty()
+                || !upgrades.isEmpty() || !sockets.isEmpty() || !rolledBaseAttributes.isEmpty()) {
+            return false;
+        }
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom == null) {
+            return true;
+        }
+        CompoundTag tag = custom.getUnsafe();
+        // Items whose file was deleted keep their id, and data of other plugins stays as it is
+        return Set.of("hephaestus-id", "hephaestus-data").containsAll(tag.keySet())
+                && tag.getString("hephaestus-id").map(item.getKey().toString()::equals).orElse(true);
+    }
+
     public void saveChanges() {
+        if (isPlainVanilla()) {
+            stack.remove(DataComponents.CUSTOM_DATA);
+            return;
+        }
         CompoundTag custom = stack.has(DataComponents.CUSTOM_DATA) ? stack.get(DataComponents.CUSTOM_DATA).getUnsafe() : new CompoundTag();
 
         // Only set hephaestus-id if it doesn't already exist - preserve existing custom item IDs
@@ -849,7 +870,14 @@ public class HItemStack {
                 }
             }
         }
-        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, builder.build());
+        ItemAttributeModifiers modifiers = builder.build();
+        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers);
+        if (item.isVanilla() && modifiers.modifiers().isEmpty()) {
+            // Nothing to hide, and the component would keep the item from stacking with ordinary ones
+            stack.set(DataComponents.TOOLTIP_DISPLAY, stack.getPrototype().get(DataComponents.TOOLTIP_DISPLAY));
+            stack.applyComponents(item.getPatch().forget(type -> type != DataComponents.TOOLTIP_DISPLAY));
+            return;
+        }
         // Hide the vanilla attribute tooltip since we render our own in the lore
         TooltipDisplay tooltipDisplay = new TooltipDisplay(true, false, new ReferenceLinkedOpenHashSet<>()).withHidden(DataComponents.ATTRIBUTE_MODIFIERS, true);
         stack.set(DataComponents.TOOLTIP_DISPLAY, tooltipDisplay);
