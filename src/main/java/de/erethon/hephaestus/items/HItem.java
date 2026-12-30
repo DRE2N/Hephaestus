@@ -39,6 +39,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.craftbukkit.CraftRegistry;
 import org.bukkit.craftbukkit.CraftSound;
@@ -112,8 +113,10 @@ public class HItem {
     // Spells (mostly used for Jobs right now)
     private final Set<SpellData> rightClickSpells = new HashSet<>();
 
+    /** Only kept while the item still has to be saved. */
     private YamlConfiguration config = null;
     private boolean needsSave;
+    private boolean namesSpells;
     private boolean patchUnreadable;
 
     public HItem(File file) {
@@ -883,6 +886,7 @@ public class HItem {
             }
         }
         if (config.contains("rightClickSpells")) {
+            namesSpells = true;
             List<String> spells = config.getStringList("rightClickSpells");
             for (String spell : spells) {
                 SpellData spellData = Bukkit.getServer().getSpellbookAPI().getLibrary().getSpellByID(spell);
@@ -900,6 +904,16 @@ public class HItem {
         if (patch == null) {
             patch = DataComponentPatch.EMPTY;
         }
+        if (!needsSave) {
+            // Only saving needs it, and that is rare enough to read the file again
+            config = null;
+        }
+    }
+
+    /** Whether loading the same file again would give the same item. */
+    boolean canBeReused() {
+        // Unknown spells may have been added since, and unsaved changes are dropped by a reload
+        return !needsSave && !patchUnreadable && !namesSpells;
     }
 
     boolean needsSave() {
@@ -907,8 +921,18 @@ public class HItem {
     }
 
     public void save(File file) {
+        YamlConfiguration config = this.config;
         if (config == null) {
             config = new YamlConfiguration();
+            if (this.file != null) {
+                try {
+                    config.load(this.file);
+                } catch (IOException | InvalidConfigurationException e) {
+                    // Everything we do not write below would be lost
+                    plugin.getLogger().warning("Could not save item " + key + ", as " + this.file + " can no longer be read: " + e.getMessage());
+                    return;
+                }
+            }
         }
         config.set("key", key.toString());
         config.setComments("key", List.of("The key of the item. This is used to identify the item in the game, e.g. in /give",
@@ -965,6 +989,7 @@ public class HItem {
                 Files.deleteIfExists(temporary);
             }
             needsSave = false;
+            this.config = null;
         } catch (IOException e) {
             plugin.getLogger().warning("Could not save item " + key + " to " + file + ": " + e.getMessage());
         }

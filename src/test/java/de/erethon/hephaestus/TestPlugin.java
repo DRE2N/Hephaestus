@@ -1,5 +1,6 @@
 package de.erethon.hephaestus;
 
+import de.erethon.hephaestus.blocks.HBlockLibrary;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemLibrary;
 import de.erethon.hephaestus.refining.Refining;
@@ -14,12 +15,14 @@ import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import org.bukkit.craftbukkit.CraftRegistry;
+import org.bukkit.plugin.java.JavaPlugin;
 import sun.misc.Unsafe;
 
 import java.io.File;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Logger;
 
 /** Enough of the plugin and the server to work with items, as the plugin class only starts inside a server. */
 public final class TestPlugin {
@@ -45,6 +48,10 @@ public final class TestPlugin {
         unsafe.setAccessible(true);
         Hephaestus plugin = (Hephaestus) ((Unsafe) unsafe.get(null)).allocateInstance(Hephaestus.class);
         Hephaestus.INSTANCE = plugin;
+        Field logger = JavaPlugin.class.getDeclaredField("logger");
+        logger.setAccessible(true);
+        logger.set(plugin, Logger.getLogger("Hephaestus test"));
+        set(plugin, "blockLibrary", new HBlockLibrary());
         set(plugin, "itemLibrary", new HItemLibrary(new File("none"), new File("none")));
         set(plugin, "refining", new Refining(plugin));
         TranslationManager translations = new TranslationManager(plugin);
