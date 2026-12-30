@@ -2,6 +2,8 @@ package de.erethon.hephaestus;
 
 import de.erethon.bedrock.database.BedrockDBConnection;
 import de.erethon.hecate.Hecate;
+import de.erethon.hephaestus.menu.PaintedMenu;
+import de.erethon.hephaestus.menu.PendingTrades;
 import de.erethon.hephaestus.refining.Refining;
 import de.erethon.hephaestus.refining.RefiningMenu;
 import de.erethon.hephaestus.supplies.Supplies;
@@ -49,11 +51,13 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 public final class Hephaestus extends JavaPlugin {
@@ -79,6 +83,7 @@ public final class Hephaestus extends JavaPlugin {
     private TooltipListener tooltips;
     private final Refining refining = new Refining(this);
     private Supplies supplies;
+    private PendingTrades pendingTrades;
 
     public Hephaestus(HItemLibrary itemLibrary) {
         super();
@@ -113,6 +118,8 @@ public final class Hephaestus extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        pendingTrades = new PendingTrades(getLogger(), this::runLater);
+
         // Initialize translation system first
         translationManager = new TranslationManager(this);
         translationManager.initialize();
@@ -183,7 +190,18 @@ public final class Hephaestus extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        closeCraftingMenus();
+        // First what can still ask the databases for something, last the databases
+        if (webAuctionHouseServer != null) {
+            webAuctionHouseServer.stop();
+        }
+        closeMenus();
+        if (pendingTrades != null) {
+            // Players are still online and Hecate saves them after this
+            int unfinished = pendingTrades.finish(10, TimeUnit.SECONDS);
+            if (unfinished > 0) {
+                getLogger().severe(unfinished + " trades had no result before the server stopped.");
+            }
+        }
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();
         }
@@ -200,9 +218,6 @@ public final class Hephaestus extends JavaPlugin {
             translationManager.close();
         }
         itemLibrary.save();
-        if (webAuctionHouseServer != null) {
-            webAuctionHouseServer.stop();
-        }
         if (jobDatabaseManager != null) {
             jobDatabaseManager.close();
         }
@@ -215,17 +230,38 @@ public final class Hephaestus extends JavaPlugin {
     }
 
     /** The plugin no longer receives close events while it shuts down. */
-    private void closeCraftingMenus() {
+    private void closeMenus() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             InventoryHolder menu = player.getOpenInventory().getTopInventory().getHolder(false);
             if (menu instanceof CraftingStationGUI station) {
                 station.close();
             } else if (menu instanceof RecipeDiscoveryGUI discovery) {
                 discovery.close();
-            } else if (menu instanceof RefiningMenu refining) {
-                refining.giveBack();
+            } else if (menu instanceof PaintedMenu) {
+                if (menu instanceof RefiningMenu refining) {
+                    refining.giveBack();
+                }
+                // Trades that end now must not lead to another window
+                player.closeInventory();
             }
         }
+    }
+
+    /** @return false if the server stops and runs nothing anymore */
+    private boolean runLater(Runnable task) {
+        if (!isEnabled()) {
+            return false;
+        }
+        try {
+            Bukkit.getScheduler().runTask(this, task);
+            return true;
+        } catch (IllegalPluginAccessException disabledMeanwhile) {
+            return false;
+        }
+    }
+
+    public PendingTrades getPendingTrades() {
+        return pendingTrades;
     }
 
     private void initializeJobSystem() {

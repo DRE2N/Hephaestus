@@ -159,6 +159,9 @@ public final class RefiningMenu extends PaintedMenu {
     }
 
     private void clickInput(ClickType type) {
+        if (!carriesOwnItems()) {
+            return;
+        }
         ItemStack cursor = player.getItemOnCursor();
         if (type.isShiftClick()) {
             giveBack();
@@ -174,7 +177,7 @@ public final class RefiningMenu extends PaintedMenu {
     @Override
     protected void shiftOwn(int slot) {
         ItemStack item = player.getInventory().getItem(slot);
-        if (worker != null && item != null && !item.isEmpty()) {
+        if (worker != null && item != null && !item.isEmpty() && carriesOwnItems()) {
             player.getInventory().setItem(slot, put(item));
             moved();
         }

@@ -40,7 +40,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
@@ -54,6 +57,7 @@ public class WebAuctionHouseServer {
     private final ResourcePackIndexer resourcePackIndexer;
     private final Path staticRoot;
     private HttpServer server;
+    private ExecutorService workers;
 
     public WebAuctionHouseServer(Hephaestus plugin, YamlConfiguration env) {
         this.plugin = plugin;
@@ -68,14 +72,26 @@ public class WebAuctionHouseServer {
     public void start(String host, int port) throws IOException {
         server = HttpServer.create(new InetSocketAddress(host, port), 64);
         server.createContext("/", this::handle);
-        server.setExecutor(Executors.newFixedThreadPool(6));
+        AtomicInteger threads = new AtomicInteger();
+        workers = Executors.newFixedThreadPool(6, task -> new Thread(task, "Hephaestus web " + threads.incrementAndGet()));
+        server.setExecutor(workers);
         server.start();
         plugin.getLogger().info("Web auction house listening on http://" + host + ":" + port);
     }
 
+    /** Takes no more requests and waits for the running ones, which can have an item between inventory and market. */
     public void stop() {
-        if (server != null) {
-            server.stop(2);
+        if (server == null) {
+            return;
+        }
+        server.stop(2);
+        workers.shutdown();
+        try {
+            if (!workers.awaitTermination(5, TimeUnit.SECONDS)) {
+                plugin.getLogger().warning("Some requests to the web auction house did not finish in time.");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

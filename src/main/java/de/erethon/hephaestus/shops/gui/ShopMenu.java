@@ -5,6 +5,7 @@ import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.menu.PaintedMenu;
 import de.erethon.hephaestus.shops.Shop;
 import de.erethon.hephaestus.shops.Shop.TransactionType;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
@@ -138,6 +139,8 @@ public final class ShopMenu extends PaintedMenu {
             deny("sold_out", Component.text(stock.getOrDefault(item.getItemId(), 0)));
         } else if (economy() == null) {
             deny("no_economy");
+        } else if (!carriesOwnItems()) {
+            return;
         } else if (!fits(goods(item, amount))) {
             deny("inventory_full");
         } else if (TRADING.add(id)) {
@@ -152,6 +155,7 @@ public final class ShopMenu extends PaintedMenu {
                 TRADING.remove(id);
                 if (Boolean.TRUE.equals(success)) {
                     MenuStyle.give(player, goods(item, amount));
+                    CharacterInventory.save(player);
                     tell("bought", Component.text(amount), name(item), Component.text(price));
                 } else if (success != null) {
                     deny("no_money", Component.text(price));
@@ -189,6 +193,9 @@ public final class ShopMenu extends PaintedMenu {
             deny("no_economy");
             return;
         }
+        if (!carriesOwnItems()) {
+            return;
+        }
         ItemStack sample = goods(item, 1);
         int carried = 0;
         for (ItemStack stack : player.getInventory().getStorageContents()) {
@@ -209,6 +216,7 @@ public final class ShopMenu extends PaintedMenu {
                 left -= taken;
             }
         }
+        CharacterInventory.save(player);
         long price = item.getSellPrice() * amount;
         CompletableFuture<Boolean> paid = price <= 0 ? CompletableFuture.completedFuture(true)
                 : economy().deposit(player.getUniqueId(), OwnerType.PLAYER, CURRENCY, price,
@@ -216,6 +224,7 @@ public final class ShopMenu extends PaintedMenu {
         trade(paid, success -> {
             if (success == null) {
                 MenuStyle.give(player, goods(item, amount));
+                CharacterInventory.save(player);
             } else {
                 tell("sold", Component.text(amount), name(item), Component.text(price));
             }

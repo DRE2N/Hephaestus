@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.menu;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import de.erethon.rhea.Rhea;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -164,17 +165,26 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
     /**
      * Runs something that moves items or money. Clicks do nothing until it is done.
      *
-     * @param use called on the main thread, even if the menu was closed meanwhile
+     * @param use called on the main thread, even if the menu was closed meanwhile or the server stops
      */
     protected final <T> void trade(CompletableFuture<T> future, Consumer<T> use) {
         busy = true;
-        future.whenComplete((value, error) -> sync(() -> {
+        plugin.getPendingTrades().add(future, (value, error) -> {
             busy = false;
             if (error != null) {
                 failed(error);
             }
-            use.accept(error == null ? value : null);
-        }));
+            use.accept(value);
+        });
+    }
+
+    /** Tells the player if the things in their inventory are not their own, so nothing may leave or change. */
+    protected final boolean carriesOwnItems() {
+        if (CharacterInventory.isReal(player)) {
+            return true;
+        }
+        player.sendMessage(MenuStyle.message(player, "menu.not_own_items").color(MenuStyle.BAD_COLOR));
+        return false;
     }
 
     private void failed(Throwable error) {
@@ -183,7 +193,7 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
     }
 
     private void sync(Runnable task) {
-        // Trades that end while the server stops have no scheduler left
+        // Nobody looks at menus while the server stops
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, task);
         }

@@ -281,6 +281,7 @@ menu:
   previous: "Vorherige Seite"
   next: "Nächste Seite"
   failed: "Das hat nicht geklappt. Bitte versuche es später noch einmal."
+  not_own_items: "Das geht im Kampfmodus und in der Arena nicht."
 
 auction:
   quantity: "Anzahl: {0}"

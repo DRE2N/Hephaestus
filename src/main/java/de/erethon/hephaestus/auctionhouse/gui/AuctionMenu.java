@@ -10,6 +10,7 @@ import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HItemUtil;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.menu.PaintedMenu;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -267,6 +268,9 @@ public final class AuctionMenu extends PaintedMenu {
             tell(atTradingPost ? "collection.broken" : "collection.elsewhere", false);
             return;
         }
+        if (!carriesOwnItems()) {
+            return;
+        }
         if (player.getInventory().firstEmpty() == -1) {
             tell("inventory_full", false);
             return;
@@ -279,6 +283,7 @@ public final class AuctionMenu extends PaintedMenu {
                 }
                 stack.setAmount(item.quantity());
                 MenuStyle.give(player, stack);
+                CharacterInventory.save(player);
             }
             refresh();
         });

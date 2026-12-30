@@ -8,6 +8,7 @@ import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.menu.PaintedMenu;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -135,6 +136,9 @@ final class TradeMenu extends PaintedMenu {
             case BUY -> finish(auctionHouse.buy(player.getUniqueId(), orderId, quantity), null);
             case ORDER -> finish(auctionHouse.createBuyOrder(player.getUniqueId(), itemId, quantity, price), null);
             case SELL -> {
+                if (!carriesOwnItems()) {
+                    return;
+                }
                 ItemStack carried = player.getInventory().getItem(inventorySlot);
                 if (carried == null || !carried.isSimilar(item) || carried.getAmount() < quantity) {
                     player.sendMessage(text("moved").color(MenuStyle.BAD_COLOR));
@@ -148,6 +152,8 @@ final class TradeMenu extends PaintedMenu {
                 }
                 CompletableFuture<OrderResult> sale = auctionHouse.createSellOrder(player.getUniqueId(), stack, price);
                 player.getInventory().setItem(inventorySlot, carried.getAmount() == quantity ? null : carried.asQuantity(carried.getAmount() - quantity));
+                // Not only once it is listed: after a crash in between, the item would be in both places
+                CharacterInventory.save(player);
                 finish(sale, goods);
             }
         }
@@ -159,6 +165,7 @@ final class TradeMenu extends PaintedMenu {
             boolean success = result != null && result.success();
             if (!success && goods != null) {
                 MenuStyle.give(player, goods);
+                CharacterInventory.save(player);
             }
             if (result != null) {
                 player.sendMessage(text("result." + result.outcome().name().toLowerCase(Locale.ROOT))

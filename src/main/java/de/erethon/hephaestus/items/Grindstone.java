@@ -3,10 +3,11 @@ package de.erethon.hephaestus.items;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.orbs.OrbColor;
 import de.erethon.hephaestus.items.upgrades.HRolledUpgrade;
+import de.erethon.hephaestus.menu.MenuStyle;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -87,6 +88,10 @@ public class Grindstone {
     }
 
     public void onRightClick(Player player, ItemStack item) {
+        if (!CharacterInventory.isReal(player)) {
+            player.sendMessage(MenuStyle.message(player, "menu.not_own_items").color(MenuStyle.BAD_COLOR));
+            return;
+        }
         UUID playerId = player.getUniqueId();
         Confirmation asked = waitingForConfirmation.remove(playerId);
         if (asked != null && asked.item().equals(item) && System.currentTimeMillis() < asked.until()) {
@@ -124,33 +129,31 @@ public class Grindstone {
             return;
         }
         ItemStack paidFor = item.clone();
-        eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
+        plugin.getPendingTrades().add(eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
             int affordable = (int) Math.min(orbs, money / price);
             return affordable <= 0 ? CompletableFuture.completedFuture(0)
                     : eco.withdraw(playerId, OwnerType.PLAYER, CURRENCY, (long) affordable * price, "Grindstone orb removal", playerId)
                     .thenApply(transaction -> affordable);
-        }).whenComplete((paid, error) -> {
-            if (!plugin.isEnabled()) {
-                refund(playerId, error == null ? (long) paid * price : 0);
-                return;
-            }
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                paying.remove(playerId);
-                if (error != null) {
-                    plugin.getLogger().log(Level.WARNING, "Could not charge " + player.getName() + " for the grindstone", error);
-                    player.sendRichMessage("<red>The payment failed. Nothing was removed.");
-                } else if (paid > 0 && (!player.isConnected() || !player.getInventory().getItemInMainHand().equals(paidFor))) {
-                    refund(playerId, (long) paid * price);
-                    player.sendRichMessage("<red>Keep the item in your hand. You got your money back.");
-                } else {
-                    if (paid < orbs) {
-                        player.sendRichMessage("<red>You don't have enough money to remove more orbs");
-                    }
-                    if (paid > 0) {
-                        removeOrbs(player, paid, price);
-                    }
+        }), (paid, error) -> {
+            paying.remove(playerId);
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "Could not charge " + player.getName() + " for the grindstone", error);
+                player.sendRichMessage("<red>The payment failed. Nothing was removed.");
+            } else if (!plugin.isEnabled()) {
+                // The server stops, nobody could pick up the orbs
+                refund(playerId, (long) paid * price);
+            } else if (paid > 0 && (!player.isConnected() || !CharacterInventory.isReal(player)
+                    || !player.getInventory().getItemInMainHand().equals(paidFor))) {
+                refund(playerId, (long) paid * price);
+                player.sendRichMessage("<red>Keep the item in your hand. You got your money back.");
+            } else {
+                if (paid < orbs) {
+                    player.sendRichMessage("<red>You don't have enough money to remove more orbs");
                 }
-            });
+                if (paid > 0) {
+                    removeOrbs(player, paid, price);
+                }
+            }
         });
     }
 
@@ -232,6 +235,8 @@ public class Grindstone {
 
         // Update the player's item in hand with the modified stack
         player.getInventory().setItemInMainHand(stack.getBukkitStack());
+        // The orbs already lie in the world
+        CharacterInventory.save(player);
 
         player.sendRichMessage("<green>Removed " + orbsRemoved + " orb(s). Refunded: " + orbsRefunded + ", Shards: " + shardsDropped + ". Paid " + (orbsRemoved * pricePerOrb) + ".");
     }

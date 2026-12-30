@@ -2,19 +2,26 @@ package de.erethon.hephaestus.jobs;
 
 import de.erethon.bedrock.database.BedrockDBConnection;
 import de.erethon.bedrock.database.EDatabaseManager;
+import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.jobs.crafting.CraftingProgressDao;
+import de.erethon.hephaestus.utils.DatabaseWorkers;
 
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadPoolExecutor;
 
 public class JobDatabaseManager extends EDatabaseManager {
 
     private CharacterJobDao characterJobDao;
 
     public JobDatabaseManager(BedrockDBConnection connection) {
-        super(connection, new ThreadPoolExecutor(2, 4, 60L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>()));
+        super(connection, new DatabaseWorkers("job", 2));
+    }
+
+    /** Blocks until everything is written. */
+    @Override
+    public void close() {
+        DatabaseWorkers.close((DatabaseWorkers) asyncExecutor, dataSource, Hephaestus.INSTANCE.getLogger());
     }
 
     @Override
