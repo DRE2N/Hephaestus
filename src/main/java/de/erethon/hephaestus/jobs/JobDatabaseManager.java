@@ -12,10 +12,13 @@ import java.util.concurrent.CompletableFuture;
 
 public class JobDatabaseManager extends EDatabaseManager {
 
+    /** Also the number of threads, as each of them uses one connection at a time. */
+    public static final int CONNECTIONS = 2;
+
     private CharacterJobDao characterJobDao;
 
     public JobDatabaseManager(BedrockDBConnection connection) {
-        super(connection, new DatabaseWorkers("job", 2));
+        super(connection, new DatabaseWorkers("job", CONNECTIONS));
     }
 
     /** Blocks until everything is written. */

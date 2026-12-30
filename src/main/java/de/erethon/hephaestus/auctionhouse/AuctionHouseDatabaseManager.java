@@ -17,8 +17,11 @@ import java.util.function.Function;
  */
 public class AuctionHouseDatabaseManager extends EDatabaseManager {
 
+    /** Also the number of threads, as each of them uses one connection at a time. */
+    public static final int CONNECTIONS = 4;
+
     public AuctionHouseDatabaseManager(BedrockDBConnection connection) {
-        super(connection, new DatabaseWorkers("auction", 4));
+        super(connection, new DatabaseWorkers("auction", CONNECTIONS));
     }
 
     /** Blocks until everything is written. */

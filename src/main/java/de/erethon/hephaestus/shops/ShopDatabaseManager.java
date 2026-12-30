@@ -15,8 +15,11 @@ import java.util.concurrent.CompletableFuture;
  */
 public class ShopDatabaseManager extends EDatabaseManager {
 
+    /** Also the number of threads, as each of them uses one connection at a time. */
+    public static final int CONNECTIONS = 2;
+
     public ShopDatabaseManager(BedrockDBConnection connection) {
-        super(connection, new DatabaseWorkers("shop", 2));
+        super(connection, new DatabaseWorkers("shop", CONNECTIONS));
     }
 
     /** Blocks until everything is written. */

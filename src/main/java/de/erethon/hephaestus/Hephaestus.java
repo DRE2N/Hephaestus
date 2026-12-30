@@ -282,7 +282,7 @@ public final class Hephaestus extends JavaPlugin {
                 BedrockDBConnection connection = new BedrockDBConnection(env.getString("dbUrl"),
                         env.getString("dbUser"),
                         env.getString("dbPassword"),
-                        "org.postgresql.ds.PGSimpleDataSource");
+                        "org.postgresql.ds.PGSimpleDataSource", JobDatabaseManager.CONNECTIONS, 1);
                 jobDatabaseManager = new JobDatabaseManager(connection);
             }
             catch (Exception e) {
@@ -367,7 +367,7 @@ public final class Hephaestus extends JavaPlugin {
                 BedrockDBConnection connection = new BedrockDBConnection(env.getString("dbUrl"),
                         env.getString("dbUser"),
                         env.getString("dbPassword"),
-                        "org.postgresql.ds.PGSimpleDataSource");
+                        "org.postgresql.ds.PGSimpleDataSource", AuctionHouseDatabaseManager.CONNECTIONS, 1);
                 auctionHouseDatabaseManager = new AuctionHouseDatabaseManager(connection);
             } catch (Exception e) {
                 getLogger().severe("Failed to connect to database for auction house: " + e.getMessage());
@@ -395,7 +395,7 @@ public final class Hephaestus extends JavaPlugin {
                 BedrockDBConnection connection = new BedrockDBConnection(env.getString("dbUrl"),
                         env.getString("dbUser"),
                         env.getString("dbPassword"),
-                        "org.postgresql.ds.PGSimpleDataSource");
+                        "org.postgresql.ds.PGSimpleDataSource", ShopDatabaseManager.CONNECTIONS, 1);
                 shopDatabaseManager = new ShopDatabaseManager(connection);
             } catch (Exception e) {
                 getLogger().severe("Failed to connect to database for shops: " + e.getMessage());
