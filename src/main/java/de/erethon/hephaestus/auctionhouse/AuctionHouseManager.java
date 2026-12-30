@@ -2,10 +2,8 @@ package de.erethon.hephaestus.auctionhouse;
 
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.utils.Payments;
 import de.erethon.hephaestus.utils.UnknownOutcomeException;
-import de.erethon.tyche.TychePlugin;
-import de.erethon.tyche.models.OwnerType;
-import org.bukkit.Bukkit;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Base64;
@@ -24,7 +22,6 @@ public class AuctionHouseManager {
 
     public static final int MAX_PRICE = 1_000_000;
     public static final int MAX_QUANTITY = 9_999;
-    private static final String CURRENCY = "herone";
 
     private final Hephaestus plugin;
     private final AuctionHouseDatabaseManager databaseManager;
@@ -86,7 +83,7 @@ public class AuctionHouseManager {
         if (quantity < 1 || quantity > MAX_QUANTITY || pricePerUnit < 1 || pricePerUnit > MAX_PRICE) {
             return done(Outcome.INVALID);
         }
-        return paid(player, (long) quantity * pricePerUnit, itemId, () -> databaseManager.order(player, itemId, "", quantity, pricePerUnit)
+        return paid(player, (long) quantity * pricePerUnit, itemId, quantity, () -> databaseManager.order(player, itemId, "", quantity, pricePerUnit)
                 .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.BOUGHT, order.orElse(-1L))));
     }
 
@@ -104,7 +101,7 @@ public class AuctionHouseManager {
                 return done(Outcome.OWN);
             }
             // The price of an order never changes, only how much is left
-            return paid(player, (long) quantity * order.pricePerUnit(), order.itemId(),
+            return paid(player, (long) quantity * order.pricePerUnit(), order.itemId(), quantity,
                     () -> databaseManager.takeFromSellOrder(orderId, player, quantity)
                             .thenApply(taken -> OrderResult.of(taken ? Outcome.BOUGHT : Outcome.GONE, orderId)));
         });
@@ -117,25 +114,19 @@ public class AuctionHouseManager {
                 .orElseGet(() -> done(Outcome.GONE)));
     }
 
-    private CompletableFuture<OrderResult> paid(UUID player, long price, String itemId, Supplier<CompletableFuture<OrderResult>> trade) {
-        if (!Bukkit.getPluginManager().isPluginEnabled("Tyche")) {
+    private CompletableFuture<OrderResult> paid(UUID player, long price, String itemId, int quantity, Supplier<CompletableFuture<OrderResult>> trade) {
+        if (!Payments.isAvailable()) {
             return done(Outcome.NO_ECONOMY);
         }
-        return TychePlugin.getEconomyService().withdraw(player, OwnerType.PLAYER, CURRENCY, price, "Auction house: " + itemId, player)
-                .handle((transaction, error) -> error == null)
-                .thenCompose(charged -> {
-                    if (!charged) {
-                        return done(Outcome.FUNDS);
-                    }
-                    return trade.get().exceptionally(error -> unknown(player, price + " " + CURRENCY + " for " + itemId, error)).handle((result, error) -> {
-                        if (error == null && (result.success() || result.outcome() == Outcome.UNKNOWN)) {
-                            return CompletableFuture.completedFuture(result);
-                        }
-                        CompletableFuture<OrderResult> outcome = error == null ? CompletableFuture.completedFuture(result)
-                                : CompletableFuture.failedFuture(error);
-                        return deposit(player, price, "Auction house refund: " + itemId).thenCompose(v -> outcome);
-                    }).thenCompose(next -> next);
-                });
+        return Payments.withdraw(player, price, "Auction house: " + itemId, plugin.getLogger()).thenCompose(charged -> {
+            if (!charged) {
+                return done(Outcome.FUNDS);
+            }
+            CompletableFuture<OrderResult> outcome = trade.get();
+            return outcome.handle((result, error) -> error == null ? result.success() : UnknownOutcomeException.is(error))
+                    .thenCompose(spent -> spent ? outcome
+                            : pay(player, price, "Auction house refund: " + itemId).thenCompose(paid -> outcome));
+        }).exceptionally(error -> unknown(player, price + " herone for " + quantity + "x " + itemId, error));
     }
 
     /** @throws CompletionException the error, if it is certain that nothing changed */
@@ -147,15 +138,18 @@ public class AuctionHouseManager {
         return OrderResult.of(Outcome.UNKNOWN, -1);
     }
 
-    private CompletableFuture<Void> deposit(UUID player, long amount, String reason) {
-        return TychePlugin.getEconomyService().deposit(player, OwnerType.PLAYER, CURRENCY, amount, reason, player)
-                .handle((transaction, error) -> {
-                    if (error == null) {
-                        return CompletableFuture.<Void>completedFuture(null);
+    /**
+     * Pays a player, or puts the money into their collection if it certainly did not reach their account.
+     *
+     * @return whether it went to their account. Fails with an {@link UnknownOutcomeException} if they may have it already
+     */
+    public CompletableFuture<Boolean> pay(UUID player, long amount, String reason) {
+        return Payments.deposit(player, amount, reason, plugin.getLogger()).thenCompose(paid -> paid ? CompletableFuture.completedFuture(true)
+                : databaseManager.addCollectableMoney(player, amount).whenComplete((stored, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.SEVERE, player + " did not get " + amount + " herone (" + reason + "), and their collection could not take it", error);
                     }
-                    plugin.getLogger().log(Level.WARNING, "Could not pay " + amount + " to " + player + ", it waits in their collection", error);
-                    return databaseManager.addCollectableMoney(player, amount);
-                }).thenCompose(next -> next);
+                }).thenApply(stored -> false));
     }
 
     public CompletableFuture<Boolean> cancelSellOrder(UUID player, long orderId) {
@@ -206,14 +200,14 @@ public class AuctionHouseManager {
         return kept;
     }
 
-    /** Pays out the money in the collection and returns how much it was. */
+    /** Pays out the money in the collection and returns how much it was, or 0 if it had to go back there. */
     public CompletableFuture<Long> collectMoney(UUID player) {
-        if (!Bukkit.getPluginManager().isPluginEnabled("Tyche")) {
+        if (!Payments.isAvailable()) {
             return CompletableFuture.completedFuture(0L);
         }
         return databaseManager.takeCollectableMoney(player).thenCompose(amount -> amount <= 0
                 ? CompletableFuture.completedFuture(0L)
-                : deposit(player, amount, "Collected from the auction house").thenApply(v -> amount));
+                : pay(player, amount, "Collected from the auction house").thenApply(paid -> paid ? amount : 0L));
     }
 
     /* Orders */

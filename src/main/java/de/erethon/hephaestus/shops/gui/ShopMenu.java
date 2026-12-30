@@ -1,11 +1,13 @@
 package de.erethon.hephaestus.shops.gui;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.menu.PaintedMenu;
 import de.erethon.hephaestus.shops.Shop;
 import de.erethon.hephaestus.shops.Shop.TransactionType;
 import de.erethon.hephaestus.utils.CharacterInventory;
+import de.erethon.hephaestus.utils.Payments;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
@@ -146,9 +148,7 @@ public final class ShopMenu extends PaintedMenu {
         } else if (TRADING.add(id)) {
             long price = item.getBuyPrice() * amount;
             CompletableFuture<Boolean> paid = price <= 0 ? CompletableFuture.completedFuture(true)
-                    : economy().withdraw(id, OwnerType.PLAYER, CURRENCY, price,
-                            "Bought " + amount + "x " + item.getItemId() + " from " + shop.getDisplayName(), id)
-                    .handle((transaction, error) -> error == null);
+                    : Payments.withdraw(id, price, "Bought " + amount + "x " + item.getItemId() + " from " + shop.getDisplayName(), plugin.getLogger());
             trade(() -> "buys " + amount + "x " + item.getItemId() + " for " + price + " herone from the shop " + shop.getId(), paid.thenCompose(success -> !success || item.hasInfiniteStock() ? CompletableFuture.completedFuture(success)
                     : plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount).handle((v, error) -> error)
                     .thenCompose(error -> error == null ? CompletableFuture.completedFuture(true) : giveBack(id, price, error))), success -> {
@@ -167,8 +167,13 @@ public final class ShopMenu extends PaintedMenu {
     /** Fails with the given error once the money is back. */
     private CompletableFuture<Boolean> giveBack(UUID id, long price, Throwable error) {
         CompletableFuture<?> refund = price <= 0 ? CompletableFuture.completedFuture(null)
-                : economy().deposit(id, OwnerType.PLAYER, CURRENCY, price, "Refund from " + shop.getDisplayName(), id);
+                : pay(id, price, "Refund from " + shop.getDisplayName());
         return refund.thenCompose(done -> CompletableFuture.failedFuture(error));
+    }
+
+    private CompletableFuture<Boolean> pay(UUID id, long price, String reason) {
+        AuctionHouseManager auctionHouse = plugin.getAuctionHouseManager();
+        return auctionHouse == null ? Payments.deposit(id, price, reason, plugin.getLogger()) : auctionHouse.pay(id, price, reason);
     }
 
     private boolean fits(ItemStack goods) {
@@ -218,12 +223,12 @@ public final class ShopMenu extends PaintedMenu {
         CharacterInventory.save(player);
         long price = item.getSellPrice() * amount;
         CompletableFuture<Boolean> paid = price <= 0 ? CompletableFuture.completedFuture(true)
-                : economy().deposit(player.getUniqueId(), OwnerType.PLAYER, CURRENCY, price,
-                "Sold " + amount + "x " + item.getItemId() + " to " + shop.getDisplayName(), player.getUniqueId()).thenApply(transaction -> true);
+                : Payments.deposit(player.getUniqueId(), price, "Sold " + amount + "x " + item.getItemId() + " to " + shop.getDisplayName(), plugin.getLogger());
         trade(() -> "sells " + amount + "x " + item.getItemId() + " for " + price + " herone to the shop " + shop.getId(), paid, success -> {
-            if (success == null) {
+            if (Boolean.FALSE.equals(success)) {
                 handOut(goods(item, amount));
-            } else {
+                player.sendMessage(MenuStyle.message(player, "menu.failed").color(MenuStyle.BAD_COLOR));
+            } else if (success != null) {
                 tell("sold", Component.text(amount), name(item), Component.text(price));
             }
             refresh();

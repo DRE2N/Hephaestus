@@ -125,10 +125,11 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
     }
 
     // Collectable Money
+    /** Tries again if the database is away for a moment. */
     public CompletableFuture<Void> addCollectableMoney(UUID playerUuid, long amount) {
-        return executeAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.keepTrying(dao -> {
             dao.addCollectableMoney(playerUuid, amount);
+            return null;
         });
     }
 

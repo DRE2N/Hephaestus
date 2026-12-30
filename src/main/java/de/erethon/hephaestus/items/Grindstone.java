@@ -5,6 +5,8 @@ import de.erethon.hephaestus.items.orbs.OrbColor;
 import de.erethon.hephaestus.items.upgrades.HRolledUpgrade;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.utils.CharacterInventory;
+import de.erethon.hephaestus.utils.Payments;
+import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
@@ -135,11 +137,15 @@ public class Grindstone {
         plugin.getPendingTrades().add(what, eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
             int affordable = (int) Math.min(orbs, money / price);
             return affordable <= 0 ? CompletableFuture.completedFuture(0)
-                    : eco.withdraw(playerId, OwnerType.PLAYER, CURRENCY, (long) affordable * price, "Grindstone orb removal", playerId)
-                    .thenApply(transaction -> affordable);
+                    : Payments.withdraw(playerId, (long) affordable * price, "Grindstone orb removal", plugin.getLogger()).thenCompose(charged -> charged
+                    ? CompletableFuture.completedFuture(affordable)
+                    : CompletableFuture.failedFuture(new IllegalStateException("The money could not be taken")));
         }), (paid, error) -> {
             paying.remove(playerId);
-            if (error != null) {
+            if (UnknownOutcomeException.is(error)) {
+                plugin.getLogger().log(Level.SEVERE, "This may have been paid, but nothing was removed. " + what.get(), error);
+                player.sendMessage(MenuStyle.message(player, "menu.unknown").color(MenuStyle.BAD_COLOR));
+            } else if (error != null) {
                 plugin.getLogger().log(Level.WARNING, "Could not charge " + player.getName() + " for the grindstone", error);
                 player.sendRichMessage("<red>The payment failed. Nothing was removed.");
             } else if (!plugin.isEnabled()) {
