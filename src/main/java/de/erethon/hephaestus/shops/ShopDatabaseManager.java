@@ -46,6 +46,25 @@ public class ShopDatabaseManager extends EDatabaseManager {
     }
 
     // Stock Management
+
+    /** What is left for the player. Fills the stock up first if it is new or the time has come. */
+    public CompletableFuture<Integer> getCurrentStock(UUID playerUuid, String shopId, String itemId, int restockAmount, long restockMillis) {
+        return queryAsync(handle -> {
+            ShopDao dao = handle.attach(ShopDao.class);
+            Optional<ShopDao.Stock> stock = dao.findStock(playerUuid, shopId, itemId);
+            // Empty times count as new, as they always did
+            if (stock.isEmpty() || stock.get().lastRestock() == null) {
+                dao.setPlayerStock(playerUuid, shopId, itemId, restockAmount);
+                return restockAmount;
+            }
+            if (System.currentTimeMillis() - stock.get().lastRestock().getTime() >= restockMillis) {
+                dao.restockPlayer(playerUuid, shopId, itemId, restockAmount);
+                return restockAmount;
+            }
+            return stock.get().remainingStock();
+        });
+    }
+
     public CompletableFuture<Integer> getPlayerStock(UUID playerUuid, String shopId, String itemId) {
         return queryAsync(handle -> {
             ShopDao dao = handle.attach(ShopDao.class);

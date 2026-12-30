@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.shops;
 
 import org.jdbi.v3.sqlobject.config.RegisterConstructorMapper;
+import org.jdbi.v3.sqlobject.config.RegisterConstructorMapper;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.sqlobject.statement.SqlUpdate;
@@ -33,6 +34,22 @@ public interface ShopDao {
     void createShopPlayerStockIndex();
 
     // Stock Management
+    record Stock(int remainingStock, java.sql.Timestamp lastRestock) {
+    }
+
+    @SqlQuery("""
+        SELECT remaining_stock, last_restock FROM shop_player_stock
+        WHERE player_uuid = :playerUuid
+        AND shop_id = :shopId
+        AND item_id = :itemId
+        """)
+    @RegisterConstructorMapper(Stock.class)
+    Optional<Stock> findStock(
+            @Bind("playerUuid") UUID playerUuid,
+            @Bind("shopId") String shopId,
+            @Bind("itemId") String itemId
+    );
+
     @SqlQuery("""
         SELECT remaining_stock FROM shop_player_stock
         WHERE player_uuid = :playerUuid 

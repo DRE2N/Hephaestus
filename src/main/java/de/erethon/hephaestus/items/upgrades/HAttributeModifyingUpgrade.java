@@ -33,8 +33,8 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
     @Override
     public HRolledUpgrade rollAtLevel(HItemStack stack, int level) {
         int itemLevel = level; // use supplied level instead of stack's level
-        Hephaestus.INSTANCE.getLogger().info("Rolling upgrade " + getId() + " at level " + itemLevel);
-        Hephaestus.INSTANCE.getLogger().info("attributeModifiers map size: " + attributeModifiers.size());
+        Hephaestus.INSTANCE.getLogger().fine("Rolling upgrade " + getId() + " at level " + itemLevel);
+        Hephaestus.INSTANCE.getLogger().fine("attributeModifiers map size: " + attributeModifiers.size());
         var valueTag = new net.minecraft.nbt.CompoundTag();
         for (Map.Entry<Holder<Attribute>, Map<Integer, Map<double[], Integer>>> entry : attributeModifiers.entrySet()) {
             Map<Integer, Map<double[], Integer>> perLevel = entry.getValue();
@@ -48,7 +48,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 }
                 if (best != Integer.MIN_VALUE) {
                     levelModifiers = perLevel.get(best);
-                    Hephaestus.INSTANCE.getLogger().info("Using fallback level " + best + " for item level " + itemLevel);
+                    Hephaestus.INSTANCE.getLogger().fine("Using fallback level " + best + " for item level " + itemLevel);
                 }
             }
             if (levelModifiers == null || levelModifiers.isEmpty()) {
@@ -62,10 +62,10 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 continue;
             }
             String keyString = key.identifier().toString();
-            Hephaestus.INSTANCE.getLogger().info("Rolling attribute " + keyString + " = " + value);
+            Hephaestus.INSTANCE.getLogger().fine("Rolling attribute " + keyString + " = " + value);
             valueTag.putDouble(keyString, value);
         }
-        Hephaestus.INSTANCE.getLogger().info("Final valueTag size: " + valueTag.size());
+        Hephaestus.INSTANCE.getLogger().fine("Final valueTag size: " + valueTag.size());
         return new HRolledUpgrade(stack, this, valueTag);
     }
 
@@ -82,7 +82,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
             Hephaestus.INSTANCE.getLogger().warning("'attributes' section is null in " + file.getName());
             return config;
         }
-        Hephaestus.INSTANCE.getLogger().info("Found attributes section with keys: " + attributesRoot.getKeys(false));
+        Hephaestus.INSTANCE.getLogger().fine("Found attributes section with keys: " + attributesRoot.getKeys(false));
         for (String attrKey : attributesRoot.getKeys(false)) {
             Hephaestus.INSTANCE.getLogger().fine("Processing attribute key: " + attrKey);
             org.bukkit.attribute.Attribute bukkitAttribute;
@@ -145,7 +145,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                     Hephaestus.INSTANCE.getLogger().warning("No config section for level: " + levelKey);
                     continue;
                 }
-                Hephaestus.INSTANCE.getLogger().info("Found value keys for level " + level + ": " + valueSection.getKeys(false));
+                Hephaestus.INSTANCE.getLogger().fine("Found value keys for level " + level + ": " + valueSection.getKeys(false));
                 Map<double[], Integer> weights = new HashMap<>();
                 for (String valueKey : valueSection.getKeys(false)) {
                     try {
@@ -170,7 +170,7 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                 Hephaestus.INSTANCE.getLogger().fine("Successfully loaded attribute " + attrKey + " with " + levelModifiers.size() + " levels");
             }
         }
-        Hephaestus.INSTANCE.getLogger().info("Finished loading. Total attributes loaded: " + attributeModifiers.size());
+        Hephaestus.INSTANCE.getLogger().fine("Finished loading. Total attributes loaded: " + attributeModifiers.size());
         return config;
     }
 

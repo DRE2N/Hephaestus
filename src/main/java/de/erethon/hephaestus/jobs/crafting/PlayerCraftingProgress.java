@@ -28,12 +28,7 @@ public class PlayerCraftingProgress {
      * Records a crafting attempt and increments the count
      */
     public CompletableFuture<Integer> recordCraft(UUID characterId, String recipeId) {
-        return databaseManager.queryAsync(handle -> {
-            CraftingProgressDao dao = handle.attach(CraftingProgressDao.class);
-            dao.recordCraft(characterId, recipeId);
-            // Get the updated count
-            return dao.getCraftCount(characterId, recipeId).orElse(1);
-        });
+        return recordCraftMultiple(characterId, recipeId, 1);
     }
 
     /**
@@ -42,9 +37,8 @@ public class PlayerCraftingProgress {
     public CompletableFuture<Integer> recordCraftMultiple(UUID characterId, String recipeId, int quantity) {
         return databaseManager.queryAsync(handle -> {
             CraftingProgressDao dao = handle.attach(CraftingProgressDao.class);
-            // Record each craft individually to maintain proper count
-            for (int i = 0; i < quantity; i++) {
-                dao.recordCraft(characterId, recipeId);
+            if (quantity > 0) {
+                dao.recordCrafts(characterId, recipeId, quantity);
             }
             // Get the updated count
             return dao.getCraftCount(characterId, recipeId).orElse(quantity);

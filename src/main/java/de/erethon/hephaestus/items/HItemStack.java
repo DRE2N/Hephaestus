@@ -284,7 +284,7 @@ public class HItemStack {
         upgrades.add(rolledUpgrade);
         saveChanges();
         updateVisuals();
-        item.getPlugin().getLogger().info("Added upgrade " + rolledUpgrade.getId() + " to item " + item.getKey());
+        item.getPlugin().getLogger().fine("Added upgrade " + rolledUpgrade.getId() + " to item " + item.getKey());
         return HUpgradeResult.SUCCESS;
     }
 

@@ -81,27 +81,7 @@ public class ShopManager {
             return CompletableFuture.completedFuture(Integer.MAX_VALUE);
         }
 
-        return databaseManager.getLastRestockTime(playerUuid, shopId, itemId).thenCompose(lastRestockOpt -> {
-            long currentTime = System.currentTimeMillis();
-
-            if (lastRestockOpt.isEmpty()) {
-                // First time accessing this item, initialize stock
-                return databaseManager.setPlayerStock(playerUuid, shopId, itemId, shopItem.getRestockAmount())
-                    .thenApply(v -> shopItem.getRestockAmount());
-            }
-
-            long lastRestock = lastRestockOpt.get().getTime();
-            long timeSinceRestock = currentTime - lastRestock;
-
-            if (timeSinceRestock >= shopItem.getRestockTime()) {
-                // Time to restock
-                return databaseManager.restockPlayer(playerUuid, shopId, itemId, shopItem.getRestockAmount())
-                    .thenApply(v -> shopItem.getRestockAmount());
-            }
-
-            // Return current stock
-            return databaseManager.getPlayerStock(playerUuid, shopId, itemId);
-        });
+        return databaseManager.getCurrentStock(playerUuid, shopId, itemId, shopItem.getRestockAmount(), shopItem.getRestockTime());
     }
 
     /**

@@ -40,13 +40,13 @@ public interface CraftingProgressDao {
 
     @SqlUpdate("""
         INSERT INTO character_recipe_crafts (character_id, recipe_id, times_crafted, last_crafted) 
-        VALUES (:characterId, :recipeId, 1, NOW()) 
+        VALUES (:characterId, :recipeId, :quantity, NOW()) 
         ON CONFLICT (character_id, recipe_id) 
         DO UPDATE SET 
-            times_crafted = character_recipe_crafts.times_crafted + 1,
+            times_crafted = character_recipe_crafts.times_crafted + :quantity,
             last_crafted = NOW()
         """)
-    void recordCraft(@Bind("characterId") UUID characterId, @Bind("recipeId") String recipeId);
+    void recordCrafts(@Bind("characterId") UUID characterId, @Bind("recipeId") String recipeId, @Bind("quantity") int quantity);
 
     @SqlQuery("""
         SELECT times_crafted FROM character_recipe_crafts 

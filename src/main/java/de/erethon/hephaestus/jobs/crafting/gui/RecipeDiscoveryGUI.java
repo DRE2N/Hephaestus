@@ -188,18 +188,16 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
 
     private void processMultipleRecipeDiscoveries(HCharacter character, CharacterJob characterJob, List<JobRecipe> recipes) {
         CompletableFuture<Integer> levelFuture = JobCharacterBridgeUtil.getJobLevel(characterJob);
-        List<CompletableFuture<DiscoveryState>> stateFutures = recipes.stream()
-                .map(recipe -> progressManager.hasDiscoveredRecipe(character.getCharacterID(), recipe.getId())
-                        .thenCombine(levelFuture, (alreadyDiscovered, level) -> new DiscoveryState(recipe, alreadyDiscovered, level)))
-                .toList();
+        CompletableFuture<List<DiscoveryState>> loading = progressManager.getDiscoveredRecipes(character.getCharacterID())
+                .thenCombine(levelFuture, (known, level) -> recipes.stream()
+                        .map(recipe -> new DiscoveryState(recipe, known.contains(recipe.getId()), level)).toList());
 
-        CompletableFuture.allOf(stateFutures.toArray(CompletableFuture[]::new)).thenRun(() -> {
+        loading.thenAccept(states -> {
             List<JobRecipe> newlyDiscovered = new ArrayList<>();
             List<JobRecipe> alreadyKnown = new ArrayList<>();
             List<JobRecipe> levelTooLow = new ArrayList<>();
 
-            for (CompletableFuture<DiscoveryState> future : stateFutures) {
-                DiscoveryState state = future.join();
+            for (DiscoveryState state : states) {
                 if (state.alreadyDiscovered()) {
                     alreadyKnown.add(state.recipe());
                 } else if (state.level() < state.recipe().getRequiredLevel()) {
