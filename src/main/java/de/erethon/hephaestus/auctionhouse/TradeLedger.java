@@ -1,8 +1,9 @@
 package de.erethon.hephaestus.auctionhouse;
 
+import de.erethon.hephaestus.utils.UnknownOutcomeException;
+
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -18,13 +19,6 @@ final class TradeLedger {
     /** Runs something in one transaction, away from the main thread. */
     interface Database {
         <T> CompletableFuture<T> transaction(Function<AuctionHouseDao, T> change);
-    }
-
-    /** The trade may or may not have happened, so nothing may be given back. */
-    static final class UnknownOutcomeException extends RuntimeException {
-        private UnknownOutcomeException(UUID trade, Throwable cause) {
-            super("Nobody knows whether trade " + trade + " happened. It did if ah_trades has it with done = true", cause);
-        }
     }
 
     private final Database database;
@@ -56,6 +50,29 @@ final class TradeLedger {
         }).thenCompose(Function.identity());
     }
 
+    /**
+     * Like {@link #trade}, but does not give up at the first error. For things that already left their owner and have
+     * nowhere else to go. Only repeats what certainly did not happen.
+     */
+    <T> CompletableFuture<T> keepTrying(Function<AuctionHouseDao, T> change) {
+        return keepTrying(change, 1);
+    }
+
+    private <T> CompletableFuture<T> keepTrying(Function<AuctionHouseDao, T> change, int attempt) {
+        return trade(change).handle((result, error) -> {
+            if (error == null) {
+                return CompletableFuture.completedFuture(result);
+            }
+            return attempt >= ATTEMPTS || UnknownOutcomeException.is(error) ? CompletableFuture.<T>failedFuture(error)
+                    : pause(attempt).thenCompose(waited -> keepTrying(change, attempt + 1));
+        }).thenCompose(Function.identity());
+    }
+
+    private CompletableFuture<Void> pause(int attempt) {
+        return CompletableFuture.runAsync(() -> {
+        }, CompletableFuture.delayedExecutor(retryMillis * attempt, TimeUnit.MILLISECONDS));
+    }
+
     private record Finished<T>(T result) {
     }
 
@@ -69,16 +86,10 @@ final class TradeLedger {
                 return done ? CompletableFuture.completedFuture(finished.result()) : CompletableFuture.<T>failedFuture(lost);
             }
             if (attempt >= ATTEMPTS) {
-                return CompletableFuture.<T>failedFuture(new UnknownOutcomeException(id, lost));
+                return CompletableFuture.<T>failedFuture(new UnknownOutcomeException("Nobody knows whether trade " + id
+                        + " happened. It did if ah_trades has it with done = true. Its result would be " + finished.result(), lost));
             }
-            return CompletableFuture.runAsync(() -> {
-            }, CompletableFuture.delayedExecutor(retryMillis * attempt, TimeUnit.MILLISECONDS))
-                    .thenCompose(waited -> settle(id, finished, lost, attempt + 1));
+            return pause(attempt).thenCompose(waited -> settle(id, finished, lost, attempt + 1));
         }).thenCompose(Function.identity());
-    }
-
-    static boolean isUnknown(Throwable error) {
-        return error instanceof UnknownOutcomeException
-                || error instanceof CompletionException && error.getCause() instanceof UnknownOutcomeException;
     }
 }

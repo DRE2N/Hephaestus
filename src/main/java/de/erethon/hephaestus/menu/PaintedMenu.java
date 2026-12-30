@@ -2,6 +2,7 @@ package de.erethon.hephaestus.menu;
 
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.utils.CharacterInventory;
+import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import de.erethon.rhea.Rhea;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 /**
@@ -165,13 +167,19 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
     /**
      * Runs something that moves items or money. Clicks do nothing until it is done.
      *
-     * @param use called on the main thread, even if the menu was closed meanwhile or the server stops
+     * @param what what the player trades for how much, for the log
+     * @param use  called on the main thread, even if the menu was closed meanwhile or the server stops. Gets null
+     *             after an error. The trade may have happened then, so nothing may be given back
      */
-    protected final <T> void trade(CompletableFuture<T> future, Consumer<T> use) {
+    protected final <T> void trade(Supplier<String> what, CompletableFuture<T> future, Consumer<T> use) {
         busy = true;
-        plugin.getPendingTrades().add(future, (value, error) -> {
+        Supplier<String> who = () -> player.getName() + " (" + player.getUniqueId() + "): " + what.get();
+        plugin.getPendingTrades().add(who, future, (value, error) -> {
             busy = false;
-            if (error != null) {
+            if (UnknownOutcomeException.is(error)) {
+                plugin.getLogger().log(Level.SEVERE, "This may or may not have happened, so nothing was handed out or given back. " + who.get(), error);
+                player.sendMessage(MenuStyle.message(player, "menu.unknown").color(MenuStyle.BAD_COLOR));
+            } else if (error != null) {
                 failed(error);
             }
             use.accept(value);

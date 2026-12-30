@@ -207,10 +207,7 @@ public final class Hephaestus extends JavaPlugin {
         closeMenus();
         if (pendingTrades != null) {
             // Players are still online and Hecate saves them after this
-            int unfinished = pendingTrades.finish(10, TimeUnit.SECONDS);
-            if (unfinished > 0) {
-                getLogger().severe(unfinished + " trades had no result before the server stopped.");
-            }
+            pendingTrades.finish(10, TimeUnit.SECONDS);
         }
         if (cosmeticWardrobe != null) {
             cosmeticWardrobe.close();

@@ -281,6 +281,7 @@ menu:
   previous: "Previous page"
   next: "Next page"
   failed: "That did not work. Please try again later."
+  unknown: "The connection was lost, so it is not clear whether that worked. If something is missing, please tell the team."
   not_own_items: "You can't do that in combat mode or in the arena."
 
 auction:

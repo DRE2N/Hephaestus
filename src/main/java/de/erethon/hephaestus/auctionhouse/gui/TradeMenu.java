@@ -44,7 +44,6 @@ final class TradeMenu extends PaintedMenu {
     private int price = 1;
     /** Only for {@link Kind#BUY}. */
     private long orderId;
-    /** Only for {@link Kind#ORDER}. */
     private String itemId;
     /** Where the item lies in the player's inventory, only for {@link Kind#SELL}. */
     private int inventorySlot;
@@ -60,6 +59,7 @@ final class TradeMenu extends PaintedMenu {
         TradeMenu menu = new TradeMenu(plugin, player, Kind.BUY,
                 AuctionMenu.visible(AuctionMenu.item(order.itemData()), order.itemId()), order.quantity());
         menu.orderId = order.id();
+        menu.itemId = order.itemId();
         menu.price = order.pricePerUnit();
         return menu;
     }
@@ -73,6 +73,7 @@ final class TradeMenu extends PaintedMenu {
     static TradeMenu sell(Hephaestus plugin, Player player, int inventorySlot) {
         ItemStack stack = player.getInventory().getItem(inventorySlot);
         TradeMenu menu = new TradeMenu(plugin, player, Kind.SELL, stack.asOne(), stack.getAmount());
+        menu.itemId = Hephaestus.getItem(stack).getKey().toString();
         menu.inventorySlot = inventorySlot;
         menu.quantity = stack.getAmount();
         return menu;
@@ -161,7 +162,9 @@ final class TradeMenu extends PaintedMenu {
 
     /** @param goods what the player gets back if nothing came of it, or null */
     private void finish(CompletableFuture<OrderResult> future, ItemStack goods) {
-        trade(future, result -> {
+        trade(() -> kind + " " + quantity + "x " + itemId + " for " + price + " herone each"
+                + (kind == Kind.BUY ? ", sell order " + orderId : "")
+                + (goods == null ? "" : ", item data " + AuctionHouseManager.encode(goods)), future, result -> {
             boolean success = result != null && result.success();
             if (!success && goods != null && (result == null || result.outcome() != AuctionHouseManager.Outcome.UNKNOWN)) {
                 MenuStyle.give(player, goods);

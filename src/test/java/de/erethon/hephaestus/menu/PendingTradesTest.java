@@ -6,18 +6,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PendingTradesTest {
 
     private final List<Runnable> scheduled = new ArrayList<>();
     private final List<Object> results = new ArrayList<>();
+    private final List<String> logged = new ArrayList<>();
     private boolean running = true;
-    private final PendingTrades trades = new PendingTrades(silent(), task -> running && scheduled.add(task));
+    private final PendingTrades trades = new PendingTrades(recorder(), task -> running && scheduled.add(task));
 
     @Test
     void theLastStepWaitsForTheMainThread() {
@@ -58,7 +61,7 @@ class PendingTradesTest {
     void oneStuckOrBrokenTradeDoesNotStopTheOthers() {
         running = false;
         add(new CompletableFuture<>());
-        trades.add(CompletableFuture.completedFuture("broken"), (value, error) -> {
+        trades.add(() -> "a broken trade", CompletableFuture.completedFuture("broken"), (value, error) -> {
             throw new IllegalStateException();
         });
         add(CompletableFuture.completedFuture("fine"));
@@ -75,12 +78,46 @@ class PendingTradesTest {
     }
 
     private void add(CompletableFuture<String> future) {
-        trades.add(future, (value, error) -> results.add(error == null ? value : error));
+        trades.add(() -> "Fyr sells 3 swords for 40", future, (value, error) -> results.add(error == null ? value : error));
     }
 
-    private static Logger silent() {
+    @Test
+    void tradesWithoutAResultAreLoggedWithWhatIsAtStake() {
+        running = false;
+        add(new CompletableFuture<>());
+        trades.finish(20, TimeUnit.MILLISECONDS);
+        assertEquals(1, logged.size());
+        assertTrue(logged.getFirst().endsWith("Fyr sells 3 swords for 40"));
+        assertEquals(List.of(), results);
+    }
+
+    @Test
+    void waitsForWhatALastStepStarts() {
+        running = false;
+        trades.add(() -> "a sale that failed", CompletableFuture.completedFuture("failed"), (value, error) ->
+                add(CompletableFuture.supplyAsync(() -> "kept", CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS))));
+        assertEquals(0, trades.finish(10, TimeUnit.SECONDS));
+        assertEquals(List.of("kept"), results);
+        assertEquals(List.of(), logged);
+    }
+
+    private Logger recorder() {
         Logger logger = Logger.getAnonymousLogger();
-        logger.setLevel(Level.OFF);
+        logger.setUseParentHandlers(false);
+        logger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logged.add(record.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
         return logger;
     }
 }

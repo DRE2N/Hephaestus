@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
+import java.util.logging.Level;
 
 /**
  * The auction house: tabs in the top row, what they hold below.
@@ -134,11 +135,13 @@ public final class AuctionMenu extends PaintedMenu {
                 if (showBuyOrders) {
                     buyOrders.forEach(order -> entries.add(new Entry(
                             order(HItemUtil.createItemStack(order.itemId(), 1), order.itemId(), order.quantity(), order.pricePerUnit()),
-                            type -> trade(auctionHouse.cancelBuyOrder(player.getUniqueId(), order.id()), this::cancelled))));
+                            type -> trade(() -> "cancels buy order " + order.id() + " of " + order.quantity() + "x " + order.itemId(),
+                                    auctionHouse.cancelBuyOrder(player.getUniqueId(), order.id()), this::cancelled))));
                 } else {
                     sellOrders.forEach(order -> entries.add(new Entry(
                             order(item(order.itemData()), order.itemId(), order.quantity(), order.pricePerUnit()),
-                            type -> trade(auctionHouse.cancelSellOrder(player.getUniqueId(), order.id()), this::cancelled))));
+                            type -> trade(() -> "cancels sell order " + order.id() + " of " + order.quantity() + "x " + order.itemId(),
+                                    auctionHouse.cancelSellOrder(player.getUniqueId(), order.id()), this::cancelled))));
                 }
             }
             case COLLECTION -> goods.forEach(item -> entries.add(new Entry(
@@ -244,7 +247,7 @@ public final class AuctionMenu extends PaintedMenu {
             }
             case COLLECTION -> {
                 if (atTradingPost && money > 0) {
-                    trade(auctionHouse.collectMoney(player.getUniqueId()), amount -> {
+                    trade(() -> "collects the money from the auction house, about " + money + " herone", auctionHouse.collectMoney(player.getUniqueId()), amount -> {
                         if (amount != null && amount > 0) {
                             tell("collection.paid", true, Component.text(amount));
                         }
@@ -275,10 +278,11 @@ public final class AuctionMenu extends PaintedMenu {
             tell("inventory_full", false);
             return;
         }
-        trade(auctionHouse.takeItem(player.getUniqueId(), item.id()), taken -> {
+        String goods = item.quantity() + "x " + item.itemId() + ", id " + item.id() + " in ah_collectable_items";
+        trade(() -> "collects " + goods, auctionHouse.takeItem(player.getUniqueId(), item.id()), taken -> {
             if (Boolean.TRUE.equals(taken)) {
                 if (!player.isOnline()) {
-                    auctionHouse.returnItem(player.getUniqueId(), item.id());
+                    putBack(item.id(), goods);
                     return;
                 }
                 stack.setAmount(item.quantity());
@@ -286,6 +290,16 @@ public final class AuctionMenu extends PaintedMenu {
                 CharacterInventory.save(player);
             }
             refresh();
+        });
+    }
+
+    /** Back into the collection, where it is marked as handed out. */
+    private void putBack(long id, String goods) {
+        String what = player.getName() + " (" + player.getUniqueId() + ") left, back into the collection: " + goods;
+        plugin.getPendingTrades().add(() -> what, auctionHouse.returnItem(player.getUniqueId(), id), (returned, error) -> {
+            if (!Boolean.TRUE.equals(returned)) {
+                plugin.getLogger().log(Level.SEVERE, "This failed, so the item may be missing. " + what, error);
+            }
         });
     }
 

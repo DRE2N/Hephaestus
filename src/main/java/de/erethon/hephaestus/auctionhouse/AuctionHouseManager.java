@@ -2,10 +2,13 @@ package de.erethon.hephaestus.auctionhouse;
 
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
 import org.bukkit.Bukkit;
+import org.bukkit.inventory.ItemStack;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -75,7 +78,7 @@ public class AuctionHouseManager {
         return databaseManager.sell(player, stack.getItem().getKey().toString(), serializeUpgrades(stack),
                         serializeItemStack(stack), quantity, pricePerUnit)
                 .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.SOLD, order.orElse(-1L)))
-                .exceptionally(error -> unknown(player, stack.getItem().getKey() + " x" + quantity, error));
+                .exceptionally(error -> unknown(player, quantity + "x " + stack.getItem().getKey() + ", item data " + encode(stack.getBukkitStack()) + ",", error));
     }
 
     /** Charges the player, buys from matching sell orders and leaves a buy order for the rest. */
@@ -137,7 +140,7 @@ public class AuctionHouseManager {
 
     /** @throws CompletionException the error, if it is certain that nothing changed */
     private OrderResult unknown(UUID player, String given, Throwable error) {
-        if (!TradeLedger.isUnknown(error)) {
+        if (!UnknownOutcomeException.is(error)) {
             throw error instanceof CompletionException known ? known : new CompletionException(error);
         }
         plugin.getLogger().log(Level.SEVERE, player + " gave " + given + " and may have got nothing for it", error);
@@ -175,12 +178,12 @@ public class AuctionHouseManager {
 
     /** Takes an item out of the collection. Only hand it out if this returns true. */
     public CompletableFuture<Boolean> takeItem(UUID player, long id) {
-        return databaseManager.setCollected(player, id, true);
+        return databaseManager.setCollected(player, id);
     }
 
-    /** Puts an item back that could not be handed out. */
+    /** Puts an item back that could not be handed out, and tries again if that fails. */
     public CompletableFuture<Boolean> returnItem(UUID player, long id) {
-        return databaseManager.setCollected(player, id, false);
+        return databaseManager.returnCollected(player, id);
     }
 
     /** Pays out the money in the collection and returns how much it was. */
@@ -226,6 +229,11 @@ public class AuctionHouseManager {
                 .sorted()
                 .reduce((a, b) -> a + "," + b)
                 .orElse("");
+    }
+
+    /** The item for the log, so the team can restore it: {@code ItemStack.deserializeBytes(Base64.getDecoder().decode(data))}. */
+    public static String encode(ItemStack stack) {
+        return Base64.getEncoder().encodeToString(stack.asOne().serializeAsBytes());
     }
 
     public byte[] serializeItemStack(HItemStack itemStack) {

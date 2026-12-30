@@ -253,8 +253,12 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
     }
 
     /** @return true if this call changed it, so only one of several clicks gets the item */
-    CompletableFuture<Boolean> setCollected(UUID player, long id, boolean collected) {
-        return trades.trade(dao -> dao.setCollected(id, player, collected) > 0);
+    CompletableFuture<Boolean> setCollected(UUID player, long id) {
+        return trades.trade(dao -> dao.setCollected(id, player, true) > 0);
+    }
+
+    CompletableFuture<Boolean> returnCollected(UUID player, long id) {
+        return trades.keepTrying(dao -> dao.setCollected(id, player, false) > 0);
     }
 
     /** Empties the money in the collection and returns how much it was. */

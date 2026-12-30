@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 import static java.awt.Color.gray;
@@ -129,7 +130,9 @@ public class Grindstone {
             return;
         }
         ItemStack paidFor = item.clone();
-        plugin.getPendingTrades().add(eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
+        Supplier<String> what = () -> player.getName() + " (" + playerId + ") pays up to " + (long) orbs * price + " herone to remove "
+                + orbs + " orbs from " + stack.getItem().getKey();
+        plugin.getPendingTrades().add(what, eco.getBalance(playerId, OwnerType.PLAYER, CURRENCY).thenCompose(money -> {
             int affordable = (int) Math.min(orbs, money / price);
             return affordable <= 0 ? CompletableFuture.completedFuture(0)
                     : eco.withdraw(playerId, OwnerType.PLAYER, CURRENCY, (long) affordable * price, "Grindstone orb removal", playerId)

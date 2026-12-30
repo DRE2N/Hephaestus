@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.menu;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -29,23 +31,27 @@ public final class PendingTrades {
         this.mainThread = mainThread;
     }
 
-    /** @param last called exactly once on the main thread, with the result or the error */
-    public <T> void add(CompletableFuture<T> future, BiConsumer<T, Throwable> last) {
-        Trade<T> trade = new Trade<>(future, last, new AtomicBoolean());
+    /**
+     * @param what who trades what for how much, for the log if the server stops too early
+     * @param last called exactly once on the main thread, with the result or the error
+     */
+    public <T> void add(Supplier<String> what, CompletableFuture<T> future, BiConsumer<T, Throwable> last) {
+        Trade<T> trade = new Trade<>(what, future, last, new AtomicBoolean());
         open.add(trade);
         // If this is refused, finish() takes care of it
         future.whenComplete((value, error) -> mainThread.test(() -> finish(trade)));
     }
 
     /**
-     * Waits for the open trades and does their last step. Call it on the main thread while the server stops, when
-     * scheduled tasks no longer run.
+     * Waits for the open trades and does their last step, also for those that such a step adds. Call it on the main
+     * thread while the server stops, when scheduled tasks no longer run. What had no result in time is logged.
      *
      * @return how many trades had no result in time
      */
     public int finish(long timeout, TimeUnit unit) {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
-        for (Trade<?> trade : open) {
+        Set<Trade<?>> stuck = new HashSet<>();
+        for (Trade<?> trade; (trade = next(stuck)) != null; ) {
             try {
                 trade.future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
             } catch (InterruptedException e) {
@@ -54,11 +60,24 @@ public final class PendingTrades {
             } catch (ExecutionException | CancellationException e) {
                 // The last step gets the error
             } catch (TimeoutException e) {
+                stuck.add(trade);
                 continue;
             }
             finish(trade);
         }
+        for (Trade<?> trade : open) {
+            logger.log(Level.SEVERE, "The server stopped before this had a result, so items or money may be missing: " + trade.what.get());
+        }
         return open.size();
+    }
+
+    private Trade<?> next(Set<Trade<?>> stuck) {
+        for (Trade<?> trade : open) {
+            if (!stuck.contains(trade)) {
+                return trade;
+            }
+        }
+        return null;
     }
 
     private <T> void finish(Trade<T> trade) {
@@ -76,10 +95,10 @@ public final class PendingTrades {
         try {
             trade.last.accept(value, error);
         } catch (RuntimeException e) {
-            logger.log(Level.SEVERE, "The last step of a trade failed", e);
+            logger.log(Level.SEVERE, "The last step failed: " + trade.what.get(), e);
         }
     }
 
-    private record Trade<T>(CompletableFuture<T> future, BiConsumer<T, Throwable> last, AtomicBoolean done) {
+    private record Trade<T>(Supplier<String> what, CompletableFuture<T> future, BiConsumer<T, Throwable> last, AtomicBoolean done) {
     }
 }

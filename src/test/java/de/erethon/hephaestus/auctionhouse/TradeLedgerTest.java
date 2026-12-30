@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.auctionhouse;
 
+import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -97,7 +98,7 @@ class TradeLedgerTest {
     @Test
     void aTradeThatNeverArrivedFails() {
         database.faults.add(Fault.COMMIT_LOST);
-        assertFalse(TradeLedger.isUnknown(assertThrows(CompletionException.class, this::sell)));
+        assertFalse(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::sell)));
         assertEquals(0, database.listed);
         // Even if it arrives late, the id is taken
         assertEquals(1, database.trades.size());
@@ -113,19 +114,19 @@ class TradeLedgerTest {
 
         database.faults.add(Fault.COMMIT_LOST);
         database.faults.add(Fault.ANSWER_LOST);
-        assertFalse(TradeLedger.isUnknown(assertThrows(CompletionException.class, this::sell)));
+        assertFalse(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::sell)));
         assertEquals(1, database.listed);
     }
 
     @Test
     void errorsBeforeTheCommitAreCertain() {
         database.always = Fault.NO_CONNECTION;
-        assertFalse(TradeLedger.isUnknown(assertThrows(CompletionException.class, this::sell)));
+        assertFalse(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::sell)));
         database.always = Fault.NONE;
         CompletableFuture<Object> broken = ledger.trade(dao -> {
             throw new IllegalArgumentException();
         });
-        assertFalse(TradeLedger.isUnknown(assertThrows(CompletionException.class, broken::join)));
+        assertFalse(UnknownOutcomeException.is(assertThrows(CompletionException.class, broken::join)));
         assertTrue(database.trades.isEmpty());
     }
 
@@ -133,6 +134,40 @@ class TradeLedgerTest {
     void withoutADatabaseTheOutcomeStaysUnknown() {
         database.faults.add(Fault.ANSWER_LOST);
         database.always = Fault.NO_CONNECTION;
-        assertTrue(TradeLedger.isUnknown(assertThrows(CompletionException.class, this::sell)));
+        assertTrue(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::sell)));
+    }
+
+    private String keepSelling() {
+        return ledger.keepTrying(dao -> {
+            database.working++;
+            return "listed";
+        }).join();
+    }
+
+    @Test
+    void goodsWithoutAnOwnerAreStoredOnceTheDatabaseIsBack() {
+        database.faults.add(Fault.NO_CONNECTION);
+        database.faults.add(Fault.COMMIT_LOST);
+        database.faults.add(Fault.NONE); // Finds out that it did not happen
+        database.faults.add(Fault.NO_CONNECTION);
+        assertEquals("listed", keepSelling());
+        assertEquals(1, database.listed);
+    }
+
+    @Test
+    void goodsThatMayBeStoredAreNotStoredAgain() {
+        database.faults.add(Fault.ANSWER_LOST);
+        for (int i = 0; i < 6; i++) {
+            database.faults.add(Fault.NO_CONNECTION);
+        }
+        assertTrue(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::keepSelling)));
+        assertEquals(1, database.listed);
+    }
+
+    @Test
+    void storingGoodsGivesUpWithACertainError() {
+        database.always = Fault.NO_CONNECTION;
+        assertFalse(UnknownOutcomeException.is(assertThrows(CompletionException.class, this::keepSelling)));
+        assertEquals(0, database.listed);
     }
 }

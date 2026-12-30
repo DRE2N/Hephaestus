@@ -149,7 +149,7 @@ public final class ShopMenu extends PaintedMenu {
                     : economy().withdraw(id, OwnerType.PLAYER, CURRENCY, price,
                             "Bought " + amount + "x " + item.getItemId() + " from " + shop.getDisplayName(), id)
                     .handle((transaction, error) -> error == null);
-            trade(paid.thenCompose(success -> !success || item.hasInfiniteStock() ? CompletableFuture.completedFuture(success)
+            trade(() -> "buys " + amount + "x " + item.getItemId() + " for " + price + " herone from the shop " + shop.getId(), paid.thenCompose(success -> !success || item.hasInfiniteStock() ? CompletableFuture.completedFuture(success)
                     : plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount).handle((v, error) -> error)
                     .thenCompose(error -> error == null ? CompletableFuture.completedFuture(true) : giveBack(id, price, error))), success -> {
                 TRADING.remove(id);
@@ -221,7 +221,7 @@ public final class ShopMenu extends PaintedMenu {
         CompletableFuture<Boolean> paid = price <= 0 ? CompletableFuture.completedFuture(true)
                 : economy().deposit(player.getUniqueId(), OwnerType.PLAYER, CURRENCY, price,
                 "Sold " + amount + "x " + item.getItemId() + " to " + shop.getDisplayName(), player.getUniqueId()).thenApply(transaction -> true);
-        trade(paid, success -> {
+        trade(() -> "sells " + amount + "x " + item.getItemId() + " for " + price + " herone to the shop " + shop.getId(), paid, success -> {
             if (success == null) {
                 MenuStyle.give(player, goods(item, amount));
                 CharacterInventory.save(player);

@@ -211,7 +211,10 @@ public class WebAuctionHouseServer {
 
     private void handleInstantBuy(HttpExchange exchange, UUID playerId, String itemId, String upgrades, int quantity) throws IOException {
         // Charges the player itself
-        var result = plugin.getAuctionHouseManager().instantBuy(playerId, itemId, upgrades, quantity).join();
+        var purchase = plugin.getAuctionHouseManager().instantBuy(playerId, itemId, upgrades, quantity);
+        plugin.getPendingTrades().add(() -> playerId + " buys " + quantity + "x " + itemId + " on the web market", purchase, (result, error) -> {
+        });
+        var result = purchase.join();
         sendJson(exchange, result.success() ? 200 : 409, result);
     }
 
