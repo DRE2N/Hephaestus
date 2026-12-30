@@ -30,6 +30,7 @@ public class StarterGearListener implements Listener {
 
     @EventHandler
     public void onClassSelected(PlayerSelectedClassEvent event) {
+        if (Hecate.getInstance().getCombatAlpha().gear() != null) return; // Complete equipment comes instead
         Player player = event.getPlayer();
         if (!receivesWeaponInTutorial(player)) {
             giveWeapon(plugin, player, event.getHClass().getStarterTraitline());

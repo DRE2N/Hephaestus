@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.testgear;
 
+import de.erethon.hecate.progression.GearSet;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -25,12 +26,20 @@ class TestGearSetTest {
 
     @Test
     void betterWeaponsHaveMoreOrbs() {
-        assertEquals("", TestGearSet.STARTER.weaponSockets());
-        assertEquals("R", TestGearSet.COPPER.weaponSockets());
-        assertEquals("RG", TestGearSet.IRON.weaponSockets());
-        assertEquals("RGB", TestGearSet.BEST.weaponSockets());
+        assertEquals(0, TestGearSet.STARTER.weaponSockets());
+        assertEquals(2, TestGearSet.IRON.weaponSockets());
+        assertEquals(3, TestGearSet.BEST.weaponSockets());
         assertEquals(List.of("erethon:magic_flame_orb", "erethon:health_crystal", "erethon:aegislight_sphere"),
-                TestGearSet.orbs("RGB", "weapon.glaive"));
-        assertEquals(List.of("erethon:hammerfall_shard"), TestGearSet.orbs("R", "weapon.axe"));
+                RoleOrbs.of(GearSet.BALANCED).weapon().stream().map(orb -> orb.item("weapon.glaive")).toList());
+        assertEquals("erethon:hammerfall_shard", RoleOrbs.Orb.DAMAGE.item("weapon.axe"));
+    }
+
+    /** A set is a choice, not an upgrade. */
+    @Test
+    void everySetHasTheSameNumberOfOrbs() {
+        for (GearSet set : GearSet.values()) {
+            assertEquals(4, RoleOrbs.of(set).armor().size());
+            assertEquals(3, RoleOrbs.of(set).weapon().size());
+        }
     }
 }

@@ -1,6 +1,5 @@
 package de.erethon.hephaestus.testgear;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -12,9 +11,6 @@ public enum TestGearSet {
     IRON("iron", "reinforced", "iron", "iron", 10, 8, 0),
     STEEL("steel", "hardened", "steel", "steel", 20, 14, 0),
     BEST("steel", "hardened", "steel", "steel", 20, 20, 5);
-
-    /** Disciplines with these weapons mostly deal magical damage. */
-    private static final Set<String> MAGICAL = Set.of("weapon.shield", "weapon.glaive", "weapon.spear", "weapon.seeker");
 
     private final String weapon;
     private final String light;
@@ -81,22 +77,8 @@ public enum TestGearSet {
         return List.of("erethon:" + jewellery + "_necklace", ring, ring);
     }
 
-    /** One socket for each piece, and one more for each metal on weapons, like the recipes. */
-    public String weaponSockets() {
-        return this == STARTER ? "" : "RGB".substring(0, Math.min(3, level / 10 + 1));
-    }
-
-    /** @return the orbs for the sockets, in the same order */
-    public static List<String> orbs(String sockets, String weaponTag) {
-        boolean magical = MAGICAL.contains(weaponTag);
-        List<String> orbs = new ArrayList<>();
-        for (char color : sockets.toCharArray()) {
-            orbs.add(switch (color) {
-                case 'R' -> magical ? "erethon:magic_flame_orb" : "erethon:hammerfall_shard";
-                case 'G' -> "erethon:health_crystal";
-                default -> "erethon:aegislight_sphere";
-            });
-        }
-        return orbs;
+    /** One for each metal, like the recipes. */
+    public int weaponSockets() {
+        return this == STARTER ? 0 : Math.min(3, level / 10 + 1);
     }
 }

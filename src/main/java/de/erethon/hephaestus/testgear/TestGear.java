@@ -2,6 +2,7 @@ package de.erethon.hephaestus.testgear;
 
 import de.erethon.hecate.Hecate;
 import de.erethon.hecate.data.HCharacter;
+import de.erethon.hecate.progression.GearSet;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.accessories.AccessorySlot;
 import de.erethon.hephaestus.items.HItem;
@@ -26,13 +27,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Gives the team complete equipment for the current discipline, to test combat with. */
 public final class TestGear {
 
     public static final String PERMISSION = "hephaestus.testgear";
-    private static final String[] ARMOR_SOCKETS = {"R", "G", "B", "G"};
-    private static final String[] JEWELLERY_SOCKETS = {"R", "R", "G"};
 
     private final Hephaestus plugin;
     private final NamespacedKey marker;
@@ -46,6 +46,13 @@ public final class TestGear {
 
     public void enable() {
         plugin.getServer().getCommandMap().register("hephaestus", new TestGearCommand(this));
+        String gear = Hecate.getInstance().getCombatAlpha().gear();
+        TestGearSet set = gear == null ? null : TestGearSet.byName(gear);
+        if (set != null) {
+            plugin.getServer().getPluginManager().registerEvents(new DisciplineGear(this, set), plugin);
+        } else if (gear != null) {
+            plugin.getLogger().warning("combatAlpha.gear in the environment.yml is not a set of equipment: " + gear);
+        }
         try {
             rhea = new Rhea(plugin);
             template = RheaTemplate.read(plugin, "rhea/templates/wardrobe.json");
@@ -78,6 +85,14 @@ public final class TestGear {
     }
 
     void give(CommandSender sender, Player player, TestGearSet set) {
+        give(sender, player, set, GearSet.BALANCED, true);
+    }
+
+    /**
+     * @param role    what the orbs are good for
+     * @param confirm whether the sender hears about it if it worked
+     */
+    void give(CommandSender sender, Player player, TestGearSet set, GearSet role, boolean confirm) {
         HCharacter character = character(player);
         if (character == null || character.getTraitline() == null || character.getTraitline().getWeaponTags().isEmpty()) {
             deny(sender, "character_required");
@@ -93,9 +108,10 @@ public final class TestGear {
         }
         String weaponTag = character.getTraitline().getWeaponTags().stream().sorted().findFirst().orElseThrow();
         Set<String> armorTags = character.getTraitline().getArmorTags();
-        ItemStack weapon = item(set, set.weapon(weaponTag), set.weaponSockets(), weaponTag);
-        List<ItemStack> armor = items(set, set.armor(armorTags), ARMOR_SOCKETS, weaponTag);
-        List<ItemStack> jewellery = items(set, set.jewellery(), JEWELLERY_SOCKETS, weaponTag);
+        RoleOrbs orbs = RoleOrbs.of(role);
+        ItemStack weapon = item(set, set.weapon(weaponTag), orbs.weapon().subList(0, set.weaponSockets()), weaponTag);
+        List<ItemStack> armor = items(set, set.armor(armorTags), orbs.armor(), weaponTag);
+        List<ItemStack> jewellery = items(set, set.jewellery(), RoleOrbs.JEWELLERY, weaponTag);
         if (weapon == null || armor == null || jewellery == null) {
             deny(sender, "missing");
             return;
@@ -137,7 +153,7 @@ public final class TestGear {
             inventory.addItem(weapon);
         }
         own.forEach(inventory::addItem);
-        sender.sendMessage(message(sender, "given", message(sender, "set." + set.key()), player.displayName()).colorIfAbsent(NamedTextColor.GREEN));
+        if (confirm) sender.sendMessage(message(sender, "given", message(sender, "set." + set.key()), player.displayName()).colorIfAbsent(NamedTextColor.GREEN));
     }
 
     void clear(CommandSender sender, Player player) {
@@ -181,10 +197,10 @@ public final class TestGear {
     }
 
     /** @return null if an item does not exist */
-    private List<ItemStack> items(TestGearSet set, List<String> keys, String[] sockets, String weaponTag) {
+    private List<ItemStack> items(TestGearSet set, List<String> keys, List<RoleOrbs.Orb> orbs, String weaponTag) {
         List<ItemStack> items = new ArrayList<>();
         for (int i = 0; i < keys.size(); i++) {
-            ItemStack stack = item(set, keys.get(i), set.orbLevel() == 0 ? "" : sockets[i], weaponTag);
+            ItemStack stack = item(set, keys.get(i), set.orbLevel() == 0 ? List.of() : List.of(orbs.get(i)), weaponTag);
             if (stack == null) {
                 return null;
             }
@@ -193,7 +209,7 @@ public final class TestGear {
         return items;
     }
 
-    private ItemStack item(TestGearSet set, String key, String sockets, String weaponTag) {
+    private ItemStack item(TestGearSet set, String key, List<RoleOrbs.Orb> orbs, String weaponTag) {
         HItem item = plugin.getLibrary().get(key);
         if (item == null) {
             plugin.getLogger().warning("Test equipment needs the missing item " + key);
@@ -204,9 +220,10 @@ public final class TestGear {
         stack.setRarity(set == TestGearSet.STARTER || set == TestGearSet.COPPER ? HRarity.COMMON : HRarity.UNCOMMON);
         stack.rollBaseAttributes();
         stack.setReinforcement(set.reinforcement());
-        if (!sockets.isEmpty()) {
-            stack.applySocketPattern(sockets);
-            for (String orbKey : TestGearSet.orbs(sockets, weaponTag)) {
+        if (!orbs.isEmpty()) {
+            stack.applySocketPattern(orbs.stream().map(RoleOrbs.Orb::socket).collect(Collectors.joining()));
+            for (RoleOrbs.Orb kind : orbs) {
+                String orbKey = kind.item(weaponTag);
                 HItem orbItem = plugin.getLibrary().get(orbKey);
                 if (orbItem == null) {
                     plugin.getLogger().warning("Test equipment needs the missing orb " + orbKey);
