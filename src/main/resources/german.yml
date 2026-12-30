@@ -365,6 +365,7 @@ auction:
     funds: "Du hast nicht genug Herone."
     no_economy: "Der Handel ist gerade nicht verfügbar."
     invalid: "Diese Anzahl oder dieser Preis ist nicht möglich."
+    unknown: "Die Verbindung ist während des Handels abgebrochen. Bitte sieh in deinen Aufträgen und im Abholfach nach."
 
 shop:
   balance: "Du hast {0} Herone"

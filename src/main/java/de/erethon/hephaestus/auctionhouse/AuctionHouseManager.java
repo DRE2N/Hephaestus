@@ -9,6 +9,7 @@ import org.bukkit.Bukkit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -39,7 +40,9 @@ public class AuctionHouseManager {
         OWN("This is your own order"),
         FUNDS("Insufficient funds"),
         NO_ECONOMY("Economy service is not available"),
-        INVALID("Invalid quantity or price");
+        INVALID("Invalid quantity or price"),
+        /** Goods and money must stay where they are, or there could be twice as many. */
+        UNKNOWN("The connection was lost during the trade. Please check your orders and your collection");
 
         private final String message;
 
@@ -71,7 +74,8 @@ public class AuctionHouseManager {
         }
         return databaseManager.sell(player, stack.getItem().getKey().toString(), serializeUpgrades(stack),
                         serializeItemStack(stack), quantity, pricePerUnit)
-                .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.SOLD, order.orElse(-1L)));
+                .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.SOLD, order.orElse(-1L)))
+                .exceptionally(error -> unknown(player, stack.getItem().getKey() + " x" + quantity, error));
     }
 
     /** Charges the player, buys from matching sell orders and leaves a buy order for the rest. */
@@ -120,8 +124,8 @@ public class AuctionHouseManager {
                     if (!charged) {
                         return done(Outcome.FUNDS);
                     }
-                    return trade.get().handle((result, error) -> {
-                        if (error == null && result.success()) {
+                    return trade.get().exceptionally(error -> unknown(player, price + " " + CURRENCY + " for " + itemId, error)).handle((result, error) -> {
+                        if (error == null && (result.success() || result.outcome() == Outcome.UNKNOWN)) {
                             return CompletableFuture.completedFuture(result);
                         }
                         CompletableFuture<OrderResult> outcome = error == null ? CompletableFuture.completedFuture(result)
@@ -129,6 +133,15 @@ public class AuctionHouseManager {
                         return deposit(player, price, "Auction house refund: " + itemId).thenCompose(v -> outcome);
                     }).thenCompose(next -> next);
                 });
+    }
+
+    /** @throws CompletionException the error, if it is certain that nothing changed */
+    private OrderResult unknown(UUID player, String given, Throwable error) {
+        if (!TradeLedger.isUnknown(error)) {
+            throw error instanceof CompletionException known ? known : new CompletionException(error);
+        }
+        plugin.getLogger().log(Level.SEVERE, player + " gave " + given + " and may have got nothing for it", error);
+        return OrderResult.of(Outcome.UNKNOWN, -1);
     }
 
     private CompletableFuture<Void> deposit(UUID player, long amount, String reason) {

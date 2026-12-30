@@ -246,7 +246,7 @@ public class WebAuctionHouseServer {
             plugin.getLogger().log(Level.WARNING, "Could not list " + taken.get().itemId() + " of " + playerId + ", it goes to their collection", e);
             result = null;
         }
-        if (result == null || !result.success()) {
+        if (result == null || !result.success() && result.outcome() != AuctionHouseManager.Outcome.UNKNOWN) {
             plugin.getAuctionHouseDatabaseManager().addCollectableItem(
                     playerId,
                     hItemStack.getItem().getKey().toString(),

@@ -85,6 +85,28 @@ public interface AuctionHouseDao {
         """)
     void createCollectableMoneyTable();
 
+    /** The trades of the last days, see {@link TradeLedger}. */
+    @SqlUpdate("""
+        CREATE TABLE IF NOT EXISTS ah_trades (
+            id UUID PRIMARY KEY,
+            done BOOLEAN NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+    void createTradesTable();
+
+    @SqlUpdate("DELETE FROM ah_trades WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '14 days'")
+    void forgetOldTrades();
+
+    @SqlUpdate("INSERT INTO ah_trades (id, done) VALUES (:id, TRUE)")
+    void recordTrade(@Bind("id") UUID id);
+
+    @SqlUpdate("INSERT INTO ah_trades (id, done) VALUES (:id, FALSE) ON CONFLICT (id) DO NOTHING")
+    void preventTrade(@Bind("id") UUID id);
+
+    @SqlQuery("SELECT done FROM ah_trades WHERE id = :id")
+    boolean isTradeDone(@Bind("id") UUID id);
+
     // Sell Orders
     @SqlUpdate("""
         INSERT INTO ah_sell_orders (seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit)

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * Database manager for the auction house system.
@@ -39,6 +40,8 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
                     dao.createCollectableItemsTable();
                     dao.createCollectableItemsIndex();
                     dao.createCollectableMoneyTable();
+                    dao.createTradesTable();
+                    dao.forgetOldTrades();
                 });
             } catch (Exception e) {
                 throw new RuntimeException("Failed to initialize auction house database schema", e);
@@ -136,12 +139,18 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
         return queryAsync(handle -> handle.attach(AuctionHouseDao.class).getListings(itemId));
     }
 
-    // Trades: each one is a single transaction
+    // Trades: each one is a single transaction, and an error means that nothing changed
+
+    private final TradeLedger trades = new TradeLedger(new TradeLedger.Database() {
+        @Override
+        public <T> CompletableFuture<T> transaction(Function<AuctionHouseDao, T> change) {
+            return transactionAsync(handle -> change.apply(handle.attach(AuctionHouseDao.class)));
+        }
+    }, 250);
 
     /** Moves items from a sell order to the buyer and their price to the seller, or changes nothing if they are gone. */
     CompletableFuture<Boolean> takeFromSellOrder(long orderId, UUID buyer, int quantity) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             Optional<SellOrder> order = dao.lockSellOrder(orderId);
             if (order.isEmpty() || order.get().quantity() < quantity) {
                 return false;
@@ -157,8 +166,7 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
      * @return the new order, or empty if everything was sold
      */
     CompletableFuture<Optional<Long>> sell(UUID seller, String itemId, String upgrades, byte[] itemData, int quantity, int price) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             int left = quantity;
             long earned = 0;
             Optional<BuyOrder> best;
@@ -189,8 +197,7 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
      * @return the new order, or empty if everything was bought
      */
     CompletableFuture<Optional<Long>> order(UUID buyer, String itemId, String upgrades, int quantity, int price) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             int left = quantity;
             long saved = 0;
             Optional<SellOrder> best;
@@ -220,8 +227,7 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
 
     /** Puts the unsold items into the seller's collection. */
     CompletableFuture<Boolean> cancelSellOrder(UUID seller, long orderId) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             Optional<SellOrder> order = dao.lockSellOrder(orderId).filter(found -> found.sellerUuid().equals(seller));
             order.ifPresent(found -> {
                 dao.deleteSellOrder(orderId);
@@ -233,8 +239,7 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
 
     /** Puts the unspent money into the buyer's collection. */
     CompletableFuture<Boolean> cancelBuyOrder(UUID buyer, long orderId) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             Optional<BuyOrder> order = dao.lockBuyOrder(orderId).filter(found -> found.buyerUuid().equals(buyer));
             order.ifPresent(found -> {
                 dao.deleteBuyOrder(orderId);
@@ -246,13 +251,12 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
 
     /** @return true if this call changed it, so only one of several clicks gets the item */
     CompletableFuture<Boolean> setCollected(UUID player, long id, boolean collected) {
-        return transactionAsync(handle -> handle.attach(AuctionHouseDao.class).setCollected(id, player, collected) > 0);
+        return trades.trade(dao -> dao.setCollected(id, player, collected) > 0);
     }
 
     /** Empties the money in the collection and returns how much it was. */
     CompletableFuture<Long> takeCollectableMoney(UUID player) {
-        return transactionAsync(handle -> {
-            AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
+        return trades.trade(dao -> {
             long amount = dao.lockCollectableMoney(player).orElse(0L);
             if (amount > 0) {
                 dao.clearCollectableMoney(player);

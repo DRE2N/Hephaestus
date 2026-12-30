@@ -163,7 +163,7 @@ final class TradeMenu extends PaintedMenu {
     private void finish(CompletableFuture<OrderResult> future, ItemStack goods) {
         trade(future, result -> {
             boolean success = result != null && result.success();
-            if (!success && goods != null) {
+            if (!success && goods != null && (result == null || result.outcome() != AuctionHouseManager.Outcome.UNKNOWN)) {
                 MenuStyle.give(player, goods);
                 CharacterInventory.save(player);
             }

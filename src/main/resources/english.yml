@@ -365,6 +365,7 @@ auction:
     funds: "You do not have enough herone."
     no_economy: "Trading is currently unavailable."
     invalid: "This amount or price is not possible."
+    unknown: "The connection was lost during the trade. Please check your orders and your collection."
 
 shop:
   balance: "You have {0} herone"
