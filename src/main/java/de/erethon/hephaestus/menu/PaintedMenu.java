@@ -1,6 +1,8 @@
 package de.erethon.hephaestus.menu;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
+import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.utils.CharacterInventory;
 import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import de.erethon.rhea.Rhea;
@@ -193,6 +195,26 @@ public abstract class PaintedMenu implements InventoryHolder, Listener {
         }
         player.sendMessage(MenuStyle.message(player, "menu.not_own_items").color(MenuStyle.BAD_COLOR));
         return false;
+    }
+
+    /**
+     * Gives the player what they bought or could not sell. If they left meanwhile or a match lent them another
+     * inventory, it waits in their collection, as it would be gone with that inventory.
+     */
+    protected final void handOut(ItemStack goods) {
+        if (player.isConnected() && CharacterInventory.isReal(player)) {
+            MenuStyle.give(player, goods);
+            CharacterInventory.save(player);
+            return;
+        }
+        HItemStack stack = Hephaestus.getStack(goods);
+        if (stack == null || plugin.getAuctionHouseManager() == null) {
+            plugin.getLogger().severe("There is no collection for " + goods.getAmount() + "x " + goods.getType().getKey() + " of " + player.getName()
+                    + " (" + player.getUniqueId() + "), item data " + AuctionHouseManager.encode(goods));
+            return;
+        }
+        plugin.getAuctionHouseManager().keep(player.getUniqueId(), stack);
+        player.sendMessage(MenuStyle.message(player, "menu.kept").color(MenuStyle.BAD_COLOR));
     }
 
     private void failed(Throwable error) {

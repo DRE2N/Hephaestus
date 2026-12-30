@@ -154,8 +154,7 @@ public final class ShopMenu extends PaintedMenu {
                     .thenCompose(error -> error == null ? CompletableFuture.completedFuture(true) : giveBack(id, price, error))), success -> {
                 TRADING.remove(id);
                 if (Boolean.TRUE.equals(success)) {
-                    MenuStyle.give(player, goods(item, amount));
-                    CharacterInventory.save(player);
+                    handOut(goods(item, amount));
                     tell("bought", Component.text(amount), name(item), Component.text(price));
                 } else if (success != null) {
                     deny("no_money", Component.text(price));
@@ -223,8 +222,7 @@ public final class ShopMenu extends PaintedMenu {
                 "Sold " + amount + "x " + item.getItemId() + " to " + shop.getDisplayName(), player.getUniqueId()).thenApply(transaction -> true);
         trade(() -> "sells " + amount + "x " + item.getItemId() + " for " + price + " herone to the shop " + shop.getId(), paid, success -> {
             if (success == null) {
-                MenuStyle.give(player, goods(item, amount));
-                CharacterInventory.save(player);
+                handOut(goods(item, amount));
             } else {
                 tell("sold", Component.text(amount), name(item), Component.text(price));
             }

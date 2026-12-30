@@ -167,8 +167,7 @@ final class TradeMenu extends PaintedMenu {
                 + (goods == null ? "" : ", item data " + AuctionHouseManager.encode(goods)), future, result -> {
             boolean success = result != null && result.success();
             if (!success && goods != null && (result == null || result.outcome() != AuctionHouseManager.Outcome.UNKNOWN)) {
-                MenuStyle.give(player, goods);
-                CharacterInventory.save(player);
+                handOut(goods);
             }
             if (result != null) {
                 player.sendMessage(text("result." + result.outcome().name().toLowerCase(Locale.ROOT))

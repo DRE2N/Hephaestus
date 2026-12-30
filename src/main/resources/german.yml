@@ -282,6 +282,7 @@ menu:
   next: "Nächste Seite"
   failed: "Das hat nicht geklappt. Bitte versuche es später noch einmal."
   unknown: "Die Verbindung ist abgebrochen, daher ist unklar, ob das geklappt hat. Falls dir etwas fehlt, sag bitte dem Team Bescheid."
+  kept: "Das kannst du gerade nicht mitnehmen. Es wartet im Abholfach an einem Handelsposten auf dich."
   not_own_items: "Das geht im Kampfmodus und in der Arena nicht."
 
 auction:

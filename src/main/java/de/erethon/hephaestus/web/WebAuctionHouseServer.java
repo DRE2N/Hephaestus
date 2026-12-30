@@ -39,10 +39,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -51,6 +53,8 @@ public class WebAuctionHouseServer {
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
+    /** How long the page waits for a sale. The sale itself goes on after that. */
+    private static final int SELL_SECONDS = 20;
     private static final String PLAYING_MESSAGE = "Leave the game to sell from your characters here.";
 
     private final Hephaestus plugin;
@@ -242,21 +246,32 @@ public class WebAuctionHouseServer {
             return;
         }
         HItemStack hItemStack = createAuctionStack(taken.get());
+        AuctionHouseManager auctionHouse = plugin.getAuctionHouseManager();
+        CompletableFuture<AuctionHouseManager.OrderResult> sale = auctionHouse.createSellOrder(playerId, hItemStack, pricePerUnit)
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.WARNING, "Could not list " + taken.get().itemId() + " of " + playerId + ", trying their collection", error);
+                    return null;
+                }).thenCompose(listed -> listed != null && (listed.success() || listed.outcome() == AuctionHouseManager.Outcome.UNKNOWN)
+                        ? CompletableFuture.completedFuture(listed)
+                        : auctionHouse.keep(playerId, hItemStack).thenApply(kept -> listed));
+        // This request may end before the sale does
+        plugin.getPendingTrades().add(() -> playerId + " sells " + quantity + "x " + taken.get().itemId() + " for " + pricePerUnit
+                + " herone each on the web market, item data " + AuctionHouseManager.encode(hItemStack.getBukkitStack()), sale, (listed, error) -> {
+        });
         AuctionHouseManager.OrderResult result;
         try {
-            result = plugin.getAuctionHouseManager().createSellOrder(playerId, hItemStack, pricePerUnit).join();
-        } catch (CompletionException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not list " + taken.get().itemId() + " of " + playerId + ", it goes to their collection", e);
-            result = null;
-        }
-        if (result == null || !result.success() && result.outcome() != AuctionHouseManager.Outcome.UNKNOWN) {
-            plugin.getAuctionHouseDatabaseManager().addCollectableItem(
-                    playerId,
-                    hItemStack.getItem().getKey().toString(),
-                    plugin.getAuctionHouseManager().serializeUpgrades(hItemStack),
-                    plugin.getAuctionHouseManager().serializeItemStack(hItemStack),
-                    taken.get().quantity()
-            ).join();
+            result = sale.get(SELL_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            sendJson(exchange, 503, Map.of("success", false, "message",
+                    "The database does not answer. Please check your orders and your collection in a few minutes."));
+            return;
+        } catch (ExecutionException e) {
+            // Logged with everything that is needed to restore the item
+            sendJson(exchange, 500, Map.of("success", false, "message", "The item could not be listed or put into your collection. Please tell the team."));
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
         }
         if (result == null) {
             sendJson(exchange, 500, Map.of("success", false, "message", "The item could not be listed. It is in your collection."));

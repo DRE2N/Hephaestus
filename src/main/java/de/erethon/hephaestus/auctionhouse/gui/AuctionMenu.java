@@ -281,7 +281,8 @@ public final class AuctionMenu extends PaintedMenu {
         String goods = item.quantity() + "x " + item.itemId() + ", id " + item.id() + " in ah_collectable_items";
         trade(() -> "collects " + goods, auctionHouse.takeItem(player.getUniqueId(), item.id()), taken -> {
             if (Boolean.TRUE.equals(taken)) {
-                if (!player.isOnline()) {
+                // A match can have started meanwhile, and the item would be gone with the inventory it lends
+                if (!player.isConnected() || !carriesOwnItems()) {
                     putBack(item.id(), goods);
                     return;
                 }
@@ -295,11 +296,12 @@ public final class AuctionMenu extends PaintedMenu {
 
     /** Back into the collection, where it is marked as handed out. */
     private void putBack(long id, String goods) {
-        String what = player.getName() + " (" + player.getUniqueId() + ") left, back into the collection: " + goods;
+        String what = player.getName() + " (" + player.getUniqueId() + ") could not get this, back into the collection: " + goods;
         plugin.getPendingTrades().add(() -> what, auctionHouse.returnItem(player.getUniqueId(), id), (returned, error) -> {
             if (!Boolean.TRUE.equals(returned)) {
                 plugin.getLogger().log(Level.SEVERE, "This failed, so the item may be missing. " + what, error);
             }
+            refresh();
         });
     }
 

@@ -186,6 +186,26 @@ public class AuctionHouseManager {
         return databaseManager.returnCollected(player, id);
     }
 
+    /**
+     * Puts goods into the collection that left their owner and cannot be handed out. If that fails, the log has the
+     * item, so the team can restore it. The server waits for it when it stops.
+     */
+    public CompletableFuture<Void> keep(UUID player, HItemStack stack) {
+        int quantity = stack.getVanillaStack().getCount();
+        String itemId = stack.getItem().getKey().toString();
+        ItemStack single = stack.getBukkitStack().asOne();
+        String what = quantity + "x " + itemId + " for the collection of " + player + ", item data " + encode(single);
+        CompletableFuture<Void> kept = databaseManager.addCollectableItem(player, itemId, serializeUpgrades(stack), single.serializeAsBytes(), quantity)
+                .whenComplete((stored, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.SEVERE, (UnknownOutcomeException.is(error) ? "Maybe not stored: " : "Not stored: ") + what, error);
+                    }
+                });
+        plugin.getPendingTrades().add(() -> what, kept, (stored, error) -> {
+        });
+        return kept;
+    }
+
     /** Pays out the money in the collection and returns how much it was. */
     public CompletableFuture<Long> collectMoney(UUID player) {
         if (!Bukkit.getPluginManager().isPluginEnabled("Tyche")) {
