@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.refining;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.tooltip.TooltipCache;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -15,7 +16,8 @@ public final class Refining {
     public static final String FILE = "refining.yml";
 
     private final Hephaestus plugin;
-    private RefiningConfig config = RefiningConfig.NONE;
+    /** Tooltips are painted on network threads. */
+    private volatile RefiningConfig config = RefiningConfig.NONE;
 
     public Refining(Hephaestus plugin) {
         this.plugin = plugin;
@@ -44,6 +46,7 @@ public final class Refining {
             return false;
         }
         config = RefiningConfig.load(yaml);
+        TooltipCache.invalidate();
         return true;
     }
 }

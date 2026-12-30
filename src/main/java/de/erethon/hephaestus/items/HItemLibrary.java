@@ -2,6 +2,7 @@ package de.erethon.hephaestus.items;
 
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.upgrades.HItemUpgrade;
+import de.erethon.hephaestus.tooltip.TooltipCache;
 import de.erethon.hephaestus.utils.HLibraryAction;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
@@ -126,6 +127,7 @@ public class HItemLibrary {
 
     public void registerUpgrade(HItemUpgrade upgrade) {
         upgrades.put(upgrade.getId(), upgrade);
+        TooltipCache.invalidate();
     }
 
     public List<String> getUpgradeKeys() {
@@ -142,6 +144,7 @@ public class HItemLibrary {
     public HItem register(net.minecraft.world.item.ItemStack item, Identifier key) {
         HItem hItem = new HItem(key, item.getItem(), sanitizePatch(item.getComponentsPatch()));
         items.put(key, hItem);
+        TooltipCache.invalidate();
         return hItem;
     }
 
@@ -160,6 +163,7 @@ public class HItemLibrary {
         Hephaestus.INSTANCE.getLogger().info("Loaded " + items.size() + " items.");
         loadFilesForDirectory(upgradeDataDirectory);
         Hephaestus.INSTANCE.getLogger().info("Loaded " + upgrades.size() + " upgrades.");
+        TooltipCache.invalidate();
     }
 
     public void save() {

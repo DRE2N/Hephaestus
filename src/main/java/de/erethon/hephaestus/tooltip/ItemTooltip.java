@@ -70,14 +70,18 @@ public final class ItemTooltip {
                 || stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT).hideTooltip()) {
             return stack;
         }
-        ItemStack painted = stack.copy();
         HItem item = customItem(stack);
+        return TooltipCache.get(item, stack, locale, () -> draw(item, stack, locale)).applyTo(stack);
+    }
+
+    /** Only depends on what is part of the key in {@link TooltipCache}, and on what makes it invalid. */
+    static TooltipCache.Look draw(HItem item, ItemStack stack, Locale locale) {
         HItemStack data = item == null ? null : HItemStack.read(item, stack);
         HRarity rarity = data == null ? HRarity.COMMON : data.getRarity();
         // Names of ordinary items keep the color that the client gives them
         TextColor nameColor = data == null ? null : MenuStyle.TITLE_COLOR;
-        paintName(painted, DataComponents.ITEM_NAME, nameColor);
-        paintName(painted, DataComponents.CUSTOM_NAME, nameColor);
+        net.minecraft.network.chat.Component itemName = paintName(stack.get(DataComponents.ITEM_NAME), nameColor);
+        net.minecraft.network.chat.Component customName = paintName(stack.get(DataComponents.CUSTOM_NAME), nameColor);
 
         List<Component> lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().stream()
                 .map(PaperAdventure::asAdventure).toList();
@@ -97,12 +101,10 @@ public final class ItemTooltip {
         } else {
             lore.forEach(line -> lines.add(wrap(line, TooltipFont.BODY, MenuStyle.TEXT_COLOR)));
         }
-        if (!lines.isEmpty() || !lore.isEmpty()) {
-            painted.set(DataComponents.LORE, new ItemLore(lines.stream().limit(ItemLore.MAX_LINES).map(PaperAdventure::asVanilla).toList()));
-        }
+        ItemLore paintedLore = lines.isEmpty() && lore.isEmpty() ? null
+                : new ItemLore(lines.stream().limit(ItemLore.MAX_LINES).map(PaperAdventure::asVanilla).toList());
         String look = STYLE_PREFIX + rarity.name().toLowerCase(Locale.ROOT) + (lines.isEmpty() ? PLAIN_SUFFIX : "");
-        painted.set(DataComponents.TOOLTIP_STYLE, Identifier.fromNamespaceAndPath("hephaestus", look));
-        return painted;
+        return new TooltipCache.Look(itemName, customName, paintedLore, Identifier.fromNamespaceAndPath("hephaestus", look));
     }
 
     /** Turns a painted copy back into the plain item. Clients in creative mode send their copies to the server. */
@@ -140,11 +142,8 @@ public final class ItemTooltip {
         return item == null || item.isVanilla() ? null : item;
     }
 
-    private static void paintName(ItemStack stack, DataComponentType<net.minecraft.network.chat.Component> type, TextColor color) {
-        net.minecraft.network.chat.Component name = stack.get(type);
-        if (name != null) {
-            stack.set(type, PaperAdventure.asVanilla(wrap(PaperAdventure.asAdventure(name), TooltipFont.TITLE, color)));
-        }
+    private static net.minecraft.network.chat.Component paintName(net.minecraft.network.chat.Component name, TextColor color) {
+        return name == null ? null : PaperAdventure.asVanilla(wrap(PaperAdventure.asAdventure(name), TooltipFont.TITLE, color));
     }
 
     private static void restoreName(ItemStack stack, DataComponentType<net.minecraft.network.chat.Component> type) {

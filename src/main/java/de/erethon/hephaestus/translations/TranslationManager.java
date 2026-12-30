@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.translations;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.tooltip.TooltipCache;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.translation.GlobalTranslator;
 import net.kyori.adventure.translation.TranslationStore;
@@ -122,6 +123,7 @@ public class TranslationManager {
             return;
         }
         translationRegistry.register(key, locale, new MessageFormat(translation));
+        TooltipCache.invalidate();
     }
 
     public TranslationStore<MessageFormat> getTranslationRegistry() {
