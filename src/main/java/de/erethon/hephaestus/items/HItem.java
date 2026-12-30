@@ -120,7 +120,13 @@ public class HItem {
     private boolean patchUnreadable;
 
     public HItem(File file) {
+        this(file, YamlConfiguration.loadConfiguration(file));
+    }
+
+    /** @param content what is in the file */
+    HItem(File file, YamlConfiguration content) {
         this.file = file;
+        config = content;
         load();
     }
 
@@ -620,7 +626,6 @@ public class HItem {
     }
 
     private void load() {
-        config = YamlConfiguration.loadConfiguration(file);
         key = Identifier.parse(config.getString("key", "hephaestus:default"));
         if (BuiltInRegistries.ITEM.get(Identifier.parse(config.getString("baseItem", "minecraft:stone"))).isPresent()) {
             baseItem = BuiltInRegistries.ITEM.get(Identifier.parse(config.getString("baseItem", "minecraft:stone"))).get().value();

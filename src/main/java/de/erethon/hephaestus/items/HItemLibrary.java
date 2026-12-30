@@ -10,10 +10,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.CustomData;
 import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.logging.Level;
 
 public class HItemLibrary {
 
@@ -34,10 +41,11 @@ public class HItemLibrary {
     // Replaced as a whole on reload, as network threads read them
     private volatile Map<Identifier, HItem> items = new HashMap<>();
     private volatile Map<String, HItemUpgrade> upgrades = new HashMap<>();
-    private Map<File, Source> sources = new HashMap<>();
+    private Map<File, Source<HItem>> itemSources = new HashMap<>();
+    private Map<File, Source<HItemUpgrade>> upgradeSources = new HashMap<>();
 
-    /** An item and the content of the file it was read from. */
-    private record Source(byte[] digest, HItem item) {
+    /** What a file contained when it was last read. The stamp is from before that, so later changes are never missed. */
+    private record Source<T>(FileStamp stamp, byte[] digest, T value) {
     }
 
     public HItemLibrary(File itemFile, File upgradeFile) {
@@ -162,7 +170,7 @@ public class HItemLibrary {
     // Save/Load
 
     /**
-     * Reads all files again. Items whose file has not changed stay the same objects. Until everything is read, the
+     * Reads the files that changed. Items and upgrades of all others stay the same objects. Until everything is read, the
      * network threads that paint tooltips still see the old items, never half of the new ones.
      */
     public void reload() {
@@ -175,14 +183,15 @@ public class HItemLibrary {
 
     private void load(Map<Identifier, HItem> newItems, Map<String, HItemUpgrade> newUpgrades) {
         Hephaestus.INSTANCE.getLogger().info("Loading items...");
-        Map<File, Source> newSources = new HashMap<>();
-        int unchanged = loadFilesForDirectory(itemDataDirectory, newItems, newUpgrades, newSources);
-        Hephaestus.INSTANCE.getLogger().info("Loaded " + newItems.size() + " items, " + unchanged + " of them unchanged.");
-        loadFilesForDirectory(upgradeDataDirectory, newItems, newUpgrades, newSources);
+        Loading loading = new Loading(newItems, newUpgrades);
+        loading.directory(itemDataDirectory);
+        Hephaestus.INSTANCE.getLogger().info("Loaded " + newItems.size() + " items, " + loading.unchanged + " of them unchanged.");
+        loading.directory(upgradeDataDirectory);
         Hephaestus.INSTANCE.getLogger().info("Loaded " + newUpgrades.size() + " upgrades.");
         items = newItems;
         upgrades = newUpgrades;
-        sources = newSources;
+        itemSources = loading.itemSources;
+        upgradeSources = loading.upgradeSources;
         TooltipCache.invalidate();
         save();
     }
@@ -210,66 +219,119 @@ public class HItemLibrary {
         }
     }
 
-    /** @return how many items did not have to be loaded again */
-    private int loadFilesForDirectory(File directory, Map<Identifier, HItem> newItems, Map<String, HItemUpgrade> newUpgrades, Map<File, Source> newSources) {
-        File[] files = directory == null ? null : directory.listFiles();
-        if (files == null) {
-            return 0;
+    private final class Loading {
+
+        private final Map<Identifier, HItem> items;
+        private final Map<String, HItemUpgrade> upgrades;
+        private final Map<File, Source<HItem>> itemSources = new HashMap<>();
+        private final Map<File, Source<HItemUpgrade>> upgradeSources = new HashMap<>();
+        /** How many items did not have to be loaded again. */
+        private int unchanged;
+
+        private Loading(Map<Identifier, HItem> items, Map<String, HItemUpgrade> upgrades) {
+            this.items = items;
+            this.upgrades = upgrades;
         }
-        int unchanged = 0;
-        boolean isUpgradeDirectory = directory.equals(upgradeDataDirectory);
-        Hephaestus.INSTANCE.getLogger().fine("Loading namespace: " + directory.getName());
-        for (File file : files) {
-            if (file.isDirectory()) {
-                unchanged += loadFilesForDirectory(file, newItems, newUpgrades, newSources);
-                continue;
+
+        private void directory(File directory) {
+            File[] files = directory == null ? null : directory.listFiles();
+            if (files == null) {
+                return;
             }
-            if (file.getName().endsWith(".yml") && !isUpgradeDirectory) {
-                try {
-                    // Read before the item, so a change in between is found by the next reload
-                    byte[] digest = digest(file);
-                    Source source = sources.get(file);
-                    HItem item;
-                    if (source != null && source.item().canBeReused() && Arrays.equals(source.digest(), digest)) {
-                        item = source.item();
-                        if (item.getBlockData() != null) {
-                            // Items can share a block, then the last one counts
-                            Hephaestus.INSTANCE.getBlockLibrary().register(item, item.getBlockData());
+            boolean isUpgradeDirectory = directory.equals(upgradeDataDirectory);
+            Hephaestus.INSTANCE.getLogger().fine("Loading namespace: " + directory.getName());
+            // Only these lookups run side by side, as they are most of the work for unchanged files on a slow disk
+            long now = currentTimeMillis();
+            FileStamp[] stamps = Arrays.stream(files).parallel().map(file -> FileStamp.of(file, now)).toArray(FileStamp[]::new);
+            for (int i = 0; i < files.length; i++) {
+                File file = files[i];
+                if (stamps[i] != null && stamps[i].directory()) {
+                    directory(file);
+                } else if (file.getName().endsWith(".yml")) {
+                    try {
+                        if (isUpgradeDirectory) {
+                            upgrade(file, stamps[i]);
+                        } else {
+                            item(file, stamps[i]);
                         }
-                        unchanged++;
-                    } else {
-                        item = new HItem(file);
+                    } catch (Exception e) {
+                        Hephaestus.INSTANCE.getLogger().warning("Failed to load " + (isUpgradeDirectory ? "upgrade " : "item ") + file.getName());
+                        e.printStackTrace();
                     }
-                    newItems.put(item.getKey(), item);
-                    newSources.put(file, new Source(digest, item));
-                    continue;
-                } catch (Exception e) {
-                    Hephaestus.INSTANCE.getLogger().warning("Failed to load item " + file.getName());
-                    e.printStackTrace();
-                    continue;
-                }
-            }
-            if (file.getName().endsWith(".yml") && isUpgradeDirectory) {
-                HItemUpgrade upgrade = HItemUpgrade.createInstance(file);
-                if (upgrade == null) {
-                    Hephaestus.INSTANCE.getLogger().warning("Failed to load upgrade " + file.getName());
-                    continue;
-                }
-                try {
-                    upgrade.load(file);
-                    newUpgrades.put(upgrade.getId(), upgrade);
-                } catch (Exception e) {
-                    Hephaestus.INSTANCE.getLogger().warning("Failed to load upgrade " + file.getName());
-                    e.printStackTrace();
                 }
             }
         }
-        return unchanged;
+
+        private void item(File file, FileStamp stamp) throws IOException {
+            Source<HItem> known = HItemLibrary.this.itemSources.get(file);
+            if (known != null && !known.value().canBeReused()) {
+                known = null;
+            }
+            Source<HItem> source = source(file, stamp, known, config -> new HItem(file, config));
+            HItem item = source.value();
+            if (known != null && item == known.value()) {
+                unchanged++;
+                if (item.getBlockData() != null) {
+                    // Items can share a block, then the last one counts
+                    Hephaestus.INSTANCE.getBlockLibrary().register(item, item.getBlockData());
+                }
+            }
+            items.put(item.getKey(), item);
+            itemSources.put(file, source);
+        }
+
+        private void upgrade(File file, FileStamp stamp) throws IOException {
+            Source<HItemUpgrade> source = source(file, stamp, HItemLibrary.this.upgradeSources.get(file), config -> {
+                HItemUpgrade upgrade = HItemUpgrade.createInstance(config);
+                if (upgrade != null) {
+                    upgrade.load(file, config);
+                }
+                return upgrade;
+            });
+            if (source.value() == null) {
+                Hephaestus.INSTANCE.getLogger().warning("Failed to load upgrade " + file.getName());
+                return;
+            }
+            upgrades.put(source.value().getId(), source.value());
+            upgradeSources.put(file, source);
+        }
+
+        /** Opens the file only if it may have changed, and then once. */
+        private <T> Source<T> source(File file, FileStamp stamp, Source<T> known, Function<YamlConfiguration, T> load) throws IOException {
+            if (known != null && stamp != null && stamp.provesUnchangedSince(known.stamp())) {
+                return known;
+            }
+            byte[] content = read(file);
+            byte[] digest = digest(content);
+            // Files that were only written again, like by a deployment, stay the same items
+            T value = known != null && Arrays.equals(known.digest(), digest) ? known.value() : load.apply(parse(file, content));
+            return new Source<>(stamp, digest, value);
+        }
     }
 
-    private static byte[] digest(File file) throws IOException {
+    // Tests count the first and move the second
+    byte[] read(File file) throws IOException {
+        return Files.readAllBytes(file.toPath());
+    }
+
+    long currentTimeMillis() {
+        return System.currentTimeMillis();
+    }
+
+    /** Like {@link YamlConfiguration#loadConfiguration(File)}, which would read the file again. */
+    private static YamlConfiguration parse(File file, byte[] content) {
+        YamlConfiguration config = new YamlConfiguration();
         try {
-            return MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file.toPath()));
+            config.load(new InputStreamReader(new ByteArrayInputStream(content), StandardCharsets.UTF_8));
+        } catch (IOException | InvalidConfigurationException e) {
+            Hephaestus.INSTANCE.getLogger().log(Level.SEVERE, "Cannot load " + file, e);
+        }
+        return config;
+    }
+
+    private static byte[] digest(byte[] content) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(content);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }

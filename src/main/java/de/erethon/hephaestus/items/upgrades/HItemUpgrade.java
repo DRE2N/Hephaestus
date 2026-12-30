@@ -30,7 +30,10 @@ public class HItemUpgrade {
     }
 
     public static HItemUpgrade createInstance(File file) {
-        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
+        return createInstance(YamlConfiguration.loadConfiguration(file));
+    }
+
+    public static HItemUpgrade createInstance(YamlConfiguration config) {
         String className = config.getString("type");
         Class<? extends HItemUpgrade> clazz = UPGRADE_CLASSES.get(className);
         if (clazz != null) {
@@ -76,8 +79,13 @@ public class HItemUpgrade {
         return validItems;
     }
 
-    public YamlConfiguration load(File file) {
-        config = YamlConfiguration.loadConfiguration(file);
+    public final YamlConfiguration load(File file) {
+        return load(file, YamlConfiguration.loadConfiguration(file));
+    }
+
+    /** @param content what is in the file */
+    public YamlConfiguration load(File file, YamlConfiguration content) {
+        config = content;
         id = config.getString("id");
         if (config.contains("name")) {
             ConfigurationSection nameSection = config.getConfigurationSection("name");

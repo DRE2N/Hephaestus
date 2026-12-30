@@ -70,8 +70,8 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
     }
 
     @Override
-    public YamlConfiguration load(File file) {
-        YamlConfiguration config = super.load(file);
+    public YamlConfiguration load(File file, YamlConfiguration content) {
+        YamlConfiguration config = super.load(file, content);
         Hephaestus.INSTANCE.getLogger().fine("Loading upgrade from file: " + file.getName());
         if (!config.contains("attributes")) {
             Hephaestus.INSTANCE.getLogger().warning("No 'attributes' section found in " + file.getName());
