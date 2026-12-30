@@ -143,6 +143,7 @@ function App() {
   const [characterInventories, setCharacterInventories] = useState<Record<string, InventoryEntry[]>>({});
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [currentCharacterId, setCurrentCharacterId] = useState<string | null>(null);
+  const [charactersUnavailable, setCharactersUnavailable] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState('bank');
   const [query, setQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<ItemInfo | null>(null);
@@ -164,7 +165,7 @@ function App() {
     const [market, mine, inv, collectables] = await Promise.all([
       api<ItemInfo[]>('/api/market/items'),
       api<{ sellOrders: Order[]; buyOrders: Order[] }>('/api/orders'),
-      api<{ bank: InventoryEntry[]; currentCharacter: InventoryEntry[]; characterInventories: Record<string, InventoryEntry[]>; characters: CharacterSummary[]; currentCharacterId?: string | null }>('/api/inventory'),
+      api<{ bank: InventoryEntry[]; currentCharacter: InventoryEntry[]; characterInventories: Record<string, InventoryEntry[]>; characters: CharacterSummary[]; currentCharacterId?: string | null; charactersUnavailable?: string | null }>('/api/inventory'),
       api<{ money: number; items: { id: number; itemId: string; quantity: number }[] }>('/api/collection')
     ]);
     setItems(market);
@@ -173,6 +174,7 @@ function App() {
     setCharacterInventories(inv.characterInventories ?? {});
     setCharacters(inv.characters);
     setCurrentCharacterId(inv.currentCharacterId ?? null);
+    setCharactersUnavailable(inv.charactersUnavailable ?? null);
     setCollection(collectables);
   }
 
@@ -198,17 +200,21 @@ function App() {
 
   async function sell() {
     if (!sellEntry) return;
-    await api('/api/market/sell', {
-      method: 'POST',
-      body: JSON.stringify({
-        source: sellEntry.source,
-        characterId: sellEntry.characterId,
-        slot: sellEntry.slot,
-        quantity: sellQuantity,
-        pricePerUnit: sellPrice
-      })
-    });
-    notifications.show({ color: 'green', message: 'Sell order created' });
+    try {
+      await api('/api/market/sell', {
+        method: 'POST',
+        body: JSON.stringify({
+          source: sellEntry.source,
+          characterId: sellEntry.characterId,
+          slot: sellEntry.slot,
+          quantity: sellQuantity,
+          pricePerUnit: sellPrice
+        })
+      });
+      notifications.show({ color: 'green', message: 'Sell order created' });
+    } catch (error) {
+      notifications.show({ color: 'red', message: error instanceof Error ? error.message : 'Request failed' });
+    }
     setSellEntry(null);
     await refresh();
   }
@@ -287,7 +293,7 @@ function App() {
             />
             {selectedInventory.length === 0 && selectedSource !== 'bank' && (
               <Card>
-                <Text c="dimmed">This character has no Hephaestus items available for web selling.</Text>
+                <Text c="dimmed">{charactersUnavailable ?? 'This character has no Hephaestus items available for web selling.'}</Text>
               </Card>
             )}
             <Table highlightOnHover>

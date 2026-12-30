@@ -51,6 +51,8 @@ public class WebAuctionHouseServer {
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
+    private static final String PLAYING_MESSAGE = "Leave the game to sell from your characters here.";
+
     private final Hephaestus plugin;
     private final WebAccountService accountService;
     private final WebInventoryService inventoryService;
@@ -223,6 +225,10 @@ public class WebAuctionHouseServer {
             HItemStack stack = createAuctionStack(item);
             return stack != null && stack.getItem() != null;
         };
+        if (source.equals("character") && isPlaying(playerId)) {
+            sendJson(exchange, 409, Map.of("success", false, "message", PLAYING_MESSAGE));
+            return;
+        }
         Optional<WebInventoryService.WebTakenItem> taken = switch (source) {
             case "bank" -> inventoryService.takeBankItem(playerId, slot, quantity, sellable).join();
             case "character" -> inventoryService.takeCharacterItem(playerId, UUID.fromString(requiredString(body, "characterId")), slot, quantity, sellable).join();
@@ -289,8 +295,15 @@ public class WebAuctionHouseServer {
         return result;
     }
 
+    /** Hecate refuses to change the stored inventories of players on the server, their next save would undo it. */
+    private static boolean isPlaying(UUID playerId) {
+        return Hecate.getInstance().getDatabaseManager().usesInventory(playerId);
+    }
+
     private Map<String, Object> inventoryDto(UUID playerId) {
         Map<String, Object> dto = new HashMap<>();
+        // Without this, the empty lists would look as if the characters had nothing to sell
+        dto.put("charactersUnavailable", isPlaying(playerId) ? PLAYING_MESSAGE : null);
         dto.put("bank", inventoryService.listBankItems(playerId).join().stream().map(this::inventoryItemDto).toList());
         dto.put("currentCharacter", inventoryService.listCurrentCharacterItems(playerId).join().stream().map(this::inventoryItemDto).toList());
         dto.put("characterInventories", inventoryService.listCharacters(playerId).join().stream()
