@@ -2,7 +2,6 @@ package de.erethon.hephaestus.listeners;
 
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItem;
-import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HItemUtil;
 import de.erethon.hephaestus.items.interactions.ItemInteractionSettings;
 import org.bukkit.Bukkit;
@@ -135,11 +134,11 @@ public class ItemInteractionOverrideListener implements Listener {
         if (base == null || base.getType().isAir() || material == null || material.getType().isAir()) {
             return null;
         }
-        HItemStack hBase = Hephaestus.getStack(base);
-        if (hBase == null || hBase.getItem() == null || !hBase.getItem().getInteractionSettings().hasRepair()) {
+        HItem baseItem = Hephaestus.getItem(base);
+        if (baseItem == null || !baseItem.getInteractionSettings().hasRepair()) {
             return null;
         }
-        ItemInteractionSettings.RepairSettings settings = hBase.getItem().getInteractionSettings().getRepair();
+        ItemInteractionSettings.RepairSettings settings = baseItem.getInteractionSettings().getRepair();
         String materialId = HItemUtil.getItemId(material);
         if (materialId == null || settings.materials().stream().noneMatch(materialId::equals)) {
             return null;

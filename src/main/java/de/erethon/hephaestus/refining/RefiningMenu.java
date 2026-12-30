@@ -131,13 +131,13 @@ public final class RefiningMenu extends PaintedMenu {
     }
 
     private boolean fits(ItemStack item) {
-        HItemStack found = Hephaestus.getStack(item);
-        if (worker.job() == null || found == null || found.getItem() == null) {
+        HItem found = Hephaestus.getItem(item);
+        if (worker.job() == null || found == null) {
             return false;
         }
         String job = worker.job().job().getId();
-        return found.getItem().isOrbItem() ? job.equals(config.orbJob())
-                : found.getItem().hasBaseAttributes() && config.canReinforce(job, found.getItem().getTags());
+        return found.isOrbItem() ? job.equals(config.orbJob())
+                : found.hasBaseAttributes() && config.canReinforce(job, found.getTags());
     }
 
     /** Puts an item on the workbench. @return what goes back to where it came from */
@@ -147,7 +147,7 @@ public final class RefiningMenu extends PaintedMenu {
             return item;
         }
         ItemStack before = held;
-        if (Hephaestus.getStack(item).getItem().isOrbItem() || item.getAmount() == 1) {
+        if (Hephaestus.getItem(item).isOrbItem() || item.getAmount() == 1) {
             hold(item.clone());
             return before;
         }

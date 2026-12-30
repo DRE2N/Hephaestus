@@ -14,9 +14,9 @@ public final class HItemUtil {
         if (stack == null || stack.getType().isAir()) {
             return null;
         }
-        HItemStack hStack = Hephaestus.getStack(stack);
-        if (hStack != null && hStack.getItem() != null && hStack.getItem().getKey() != null) {
-            return hStack.getItem().getKey().toString();
+        HItem item = Hephaestus.getItem(stack);
+        if (item != null && item.getKey() != null) {
+            return item.getKey().toString();
         }
         return stack.getType().getKey().toString();
     }

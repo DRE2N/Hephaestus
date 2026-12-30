@@ -149,6 +149,26 @@ public class HItem {
         dropActions.add(action);
     }
 
+    public boolean hasInteractActions() {
+        return !interactActions.isEmpty();
+    }
+
+    public boolean hasEquipActions() {
+        return !equipActions.isEmpty();
+    }
+
+    public boolean hasUnequipActions() {
+        return !unequipActions.isEmpty();
+    }
+
+    public boolean hasDropActions() {
+        return !dropActions.isEmpty();
+    }
+
+    public boolean hasRightClickSpells() {
+        return !rightClickSpells.isEmpty();
+    }
+
     public void runInteractActions(HItemStack stack, PlayerInteractEvent event) {
         interactActions.forEach(action -> action.onInteract(stack, event));
     }

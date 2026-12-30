@@ -5,6 +5,7 @@ import de.erethon.hecate.hint.Hints;
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import de.erethon.hecate.Hecate;
 import de.erethon.hecate.classes.HClass;
+import de.erethon.hecate.classes.Traitline;
 import de.erethon.hecate.data.HCharacter;
 import de.erethon.hecate.data.HPlayer;
 import de.erethon.hecate.events.CombatModeReason;
@@ -16,7 +17,10 @@ import de.erethon.hephaestus.items.sets.EquipmentSet;
 import de.erethon.papyrus.events.ItemModifierAddEvent;
 import de.erethon.spellbook.api.TraitData;
 import io.papermc.paper.datacomponent.DataComponentTypes;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
 import org.bukkit.Material;
+import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -43,6 +47,8 @@ public class EquipmentListener implements Listener {
     private final Hephaestus plugin = Hephaestus.INSTANCE;
 
     private final HashMap<UUID, Integer> lastMessageTicks = new HashMap<>();
+    private Checked lastCheck;
+    private boolean lastCheckAllowed;
 
     @EventHandler
     private void onEquip(InventoryClickEvent event) {
@@ -58,7 +64,7 @@ public class EquipmentListener implements Listener {
         if (event.getSlotType() != InventoryType.SlotType.ARMOR) {
             if ((event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT)
                     && !AccessorySlot.isAccessory(event.getCurrentItem())) {
-                if (!canUse(event.getCurrentItem(), player, hCharacter) || !canEquipLevel(player, event.getCurrentItem(), hCharacter)) {
+                if (!canUse(event.getCurrentItem(), player, hCharacter)) {
                     sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
                     event.setCancelled(true);
                 }
@@ -101,7 +107,7 @@ public class EquipmentListener implements Listener {
         if (hClass == null) {
             return;
         }
-        if (!canUse(event.getItem(), player, hCharacter) || !canEquipLevel(player, event.getItem(), hCharacter)) {
+        if (!canUse(event.getItem(), player, hCharacter)) {
             sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
             event.setCancelled(true);
             event.setUseItemInHand(Event.Result.DENY);
@@ -113,8 +119,8 @@ public class EquipmentListener implements Listener {
         if (event.getNewItem().matchesWithoutData(event.getOldItem(), Set.of(DataComponentTypes.DAMAGE))) {
             return;
         }
-        HItemStack stack = Hephaestus.getStack(event.getNewItem());
-        if (stack == null) {
+        HItem item = Hephaestus.getItem(event.getNewItem());
+        if (item == null) {
             return;
         }
         Player player = event.getPlayer();
@@ -126,7 +132,6 @@ public class EquipmentListener implements Listener {
         if (hClass == null) {
             return;
         }
-        HItem item = stack.getItem();
         Set<String> configuredTags = item.getTags();
         if (configuredTags == null || configuredTags.isEmpty()) {
             return;
@@ -143,11 +148,10 @@ public class EquipmentListener implements Listener {
             if (armorItem == null || armorItem.getType() == Material.AIR) {
                 continue;
             }
-            HItemStack armorStack = Hephaestus.getStack(armorItem);
-            if (armorStack == null) {
+            HItem armor = Hephaestus.getItem(armorItem);
+            if (armor == null) {
                 continue;
             }
-            HItem armor = armorStack.getItem();
             Set<String> armorTags = armor.getTags();
             if (armorTags != null && armorTags.contains(tag)) {
                 taggedItems++;
@@ -171,8 +175,7 @@ public class EquipmentListener implements Listener {
 
     @EventHandler
     private void onDispenseArmor(BlockDispenseArmorEvent event) {
-        HItemStack stack = Hephaestus.getStack(event.getItem());
-        if (stack == null || !(event.getTargetEntity() instanceof Player player)) {
+        if (!(event.getTargetEntity() instanceof Player player)) {
             return;
         }
         HCharacter hCharacter = getCharacterFromPlayer(player);
@@ -183,7 +186,7 @@ public class EquipmentListener implements Listener {
         if (hClass == null) {
             return;
         }
-        if (!canUse(event.getItem(), player, hCharacter) || !canEquipLevel(player, event.getItem(), hCharacter)) {
+        if (!canUse(event.getItem(), player, hCharacter)) {
             sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
             event.setCancelled(true);
         }
@@ -198,26 +201,35 @@ public class EquipmentListener implements Listener {
         if (hCharacter == null) {
             return;
         }
+        // This comes once for every attribute of the item
         ItemStack item = event.getItemStack();
-        if (AccessorySlot.isAccessory(item)) {
-            event.setCancelled(true); // Only works in its own slot, not in the hand
-            return;
+        net.minecraft.world.item.ItemStack stack = CraftItemStack.unwrap(item);
+        Checked check = new Checked(plugin.getServer().getCurrentTick(), stack, stack.get(DataComponents.CUSTOM_DATA), Hephaestus.getItem(stack),
+                hCharacter, hCharacter.getLevel(), hCharacter.getTraitline());
+        if (!check.sameAs(lastCheck)) {
+            // Accessories only work in their own slot, not in the hand
+            lastCheckAllowed = !AccessorySlot.isAccessory(item) && canUse(item, player, hCharacter);
+            lastCheck = check;
         }
-        if (!canUse(item, player, hCharacter) || !canEquipLevel(player, item, hCharacter)) {
+        if (!lastCheckAllowed) {
             event.setCancelled(true);
         }
     }
 
-    private boolean canEquipLevel(Player player, ItemStack item, HCharacter character) {
+    /** Everything that decides whether an item works for a character. */
+    private record Checked(int tick, net.minecraft.world.item.ItemStack stack, CustomData data, HItem item,
+                           HCharacter character, int level, Traitline traitline) {
+
+        /** The same objects, as comparing their content would take longer than checking again. */
+        private boolean sameAs(Checked other) {
+            return other != null && tick == other.tick && stack == other.stack && data == other.data && item == other.item
+                    && character == other.character && level == other.level && traitline == other.traitline;
+        }
+    }
+
+    private boolean canEquipLevel(Player player, HItem item, ItemStack stack, HCharacter character) {
         int characterLevel = character.getLevel();
-        HItemStack stack = Hephaestus.getStack(item);
-        if (stack == null) {
-            return true; // Not a hitem, so we don't care
-        }
-        if (isOrb(stack)) {
-            return true;
-        }
-        int itemLevel = stack.getRequiredLevel();
+        int itemLevel = HItemStack.requiredLevel(item, CraftItemStack.unwrap(stack));
         if (itemLevel > characterLevel) {
             sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
             Hints.show(player, Hint.ITEM_REQUIREMENT);
@@ -226,15 +238,15 @@ public class EquipmentListener implements Listener {
         return true;
     }
 
+    /** Whether archetype, discipline and level of the character fit the item. Tells the player if not. */
     private boolean canUse(ItemStack stack, Player player, HCharacter hCharacter) {
-        HItemStack hItemStack = Hephaestus.getStack(stack);
-        if (hItemStack == null) {
+        HItem item = Hephaestus.getItem(stack);
+        if (item == null) {
             return true; // Not a hitem, so we don't care
         }
-        if (isOrb(hItemStack)) {
-            return true;
+        if (item.isOrbItem()) {
+            return true; // Orbs are put into gear and never worn, so class and level do not matter for them
         }
-        HItem item = hItemStack.getItem();
         Set<String> itemTags = item.getTags();
         Set<String> armorTags = hCharacter.getTraitline().getArmorTags();
         boolean canUse = itemTags == null || armorTags == null || itemTags.isEmpty() || armorTags.isEmpty();
@@ -272,12 +284,7 @@ public class EquipmentListener implements Listener {
             sendMessageIfNotRecently(player, "<red>Your archetype or discipline cannot use this item!");
             Hints.show(player, Hint.ITEM_REQUIREMENT);
         }
-        return canEquipLevel(player, stack, hCharacter) && canUse;
-    }
-
-    /** Orbs are put into gear and never worn, so the class and level of the character do not matter for them. */
-    private static boolean isOrb(HItemStack stack) {
-        return stack.getItem() != null && stack.getItem().isOrbItem();
+        return canEquipLevel(player, item, stack, hCharacter) && canUse;
     }
 
     private HCharacter getCharacterFromPlayer(Player player) {
@@ -332,10 +339,10 @@ public class EquipmentListener implements Listener {
     }
 
     private static boolean isWeaponFor(ItemStack stack, HCharacter character) {
-        HItemStack item = Hephaestus.getStack(stack);
-        return item != null && item.getItem() != null && item.getItem().getTags() != null && character.getTraitline() != null
-                && item.getRequiredLevel() <= character.getLevel()
-                && !Collections.disjoint(item.getItem().getTags(), character.getTraitline().getWeaponTags());
+        HItem item = Hephaestus.getItem(stack);
+        return item != null && item.getTags() != null && character.getTraitline() != null
+                && !Collections.disjoint(item.getTags(), character.getTraitline().getWeaponTags())
+                && HItemStack.requiredLevel(item, CraftItemStack.unwrap(stack)) <= character.getLevel();
     }
 
     // Some of these events are rather spammy, so we limit how often we send messages

@@ -272,13 +272,11 @@ public class VanillaRecipeManager {
             return false;
         }
 
-        // Get HItemStacks to compare the base items
-        HItemStack requiredHStack = Hephaestus.getStack(required);
-        HItemStack actualHStack = Hephaestus.getStack(actual);
-
-        if (requiredHStack != null && actualHStack != null) {
+        HItem requiredItem = Hephaestus.getItem(required);
+        HItem actualItem = Hephaestus.getItem(actual);
+        if (requiredItem != null && actualItem != null) {
             // Both are HItems - compare the base HItem types
-            return requiredHStack.getItem().getKey().equals(actualHStack.getItem().getKey());
+            return requiredItem.getKey().equals(actualItem.getKey());
         }
         String requiredId = HItemUtil.getItemId(required);
         String actualId = HItemUtil.getItemId(actual);

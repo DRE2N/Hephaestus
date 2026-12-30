@@ -1,7 +1,7 @@
 package de.erethon.hephaestus.accessories;
 
 import de.erethon.hephaestus.Hephaestus;
-import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.items.HItem;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Locale;
@@ -61,10 +61,7 @@ public enum AccessorySlot {
         if (stack == null || stack.isEmpty()) {
             return Set.of();
         }
-        HItemStack item = Hephaestus.getStack(stack);
-        if (item == null || item.getItem() == null || item.getItem().getTags() == null) {
-            return Set.of();
-        }
-        return item.getItem().getTags();
+        HItem item = Hephaestus.getItem(stack);
+        return item == null || item.getTags() == null ? Set.of() : item.getTags();
     }
 }

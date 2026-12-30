@@ -115,6 +115,12 @@ public class HItemStack {
         return new HItemStack(copy, item);
     }
 
+    /** Like {@code new HItemStack(item, stack).getRequiredLevel()}, without changing the stack. */
+    public static int requiredLevel(HItem item, ItemStack stack) {
+        // Items without data have no level and no orbs
+        return stack.has(DataComponents.CUSTOM_DATA) ? read(item, stack).getRequiredLevel() : 0;
+    }
+
     public ItemStack getVanillaStack() {
         return stack;
     }

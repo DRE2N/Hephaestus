@@ -6,7 +6,6 @@ import de.erethon.hecate.events.MaterialPouchEvent;
 import de.erethon.hecate.events.PlayerSelectedCharacterEvent;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItem;
-import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.menu.MenuStyle;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
@@ -103,8 +102,8 @@ public final class Supplies implements Listener {
     }
 
     private static HItem bonusItem(ItemStack stack) {
-        HItemStack data = Hephaestus.getStack(stack);
-        return data == null || data.getItem() == null || data.getItem().getBonus() == null ? null : data.getItem();
+        HItem item = Hephaestus.getItem(stack);
+        return item == null || item.getBonus() == null ? null : item;
     }
 
     private void use(Player player, HItem item) {

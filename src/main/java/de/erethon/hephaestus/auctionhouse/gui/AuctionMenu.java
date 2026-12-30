@@ -124,7 +124,7 @@ public final class AuctionMenu extends PaintedMenu {
                 ItemStack[] contents = player.getInventory().getStorageContents();
                 for (int i = 0; i < contents.length; i++) {
                     int slot = i;
-                    if (sellable(plugin, contents[i]) != null) {
+                    if (contents[i] != null && !contents[i].isEmpty() && plugin.getLibrary().getItem(contents[i]) != null) {
                         entries.add(new Entry(MenuStyle.described(contents[i], List.of(text("sell.click").color(MenuStyle.GOOD_COLOR))),
                                 type -> leadTo(() -> TradeMenu.sell(plugin, player, slot).open())));
                     }

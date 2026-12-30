@@ -7,6 +7,7 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.component.CustomData;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 
@@ -14,6 +15,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -23,7 +25,7 @@ public class HItemLibrary {
 
     private final File itemDataDirectory;
     private final File upgradeDataDirectory;
-    private final HashMap<Identifier, HItem> items = new HashMap<>();
+    private final Map<Identifier, HItem> items = new HashMap<>();
     private final HashMap<String, HItemUpgrade> upgrades = new HashMap<>();
 
     public HItemLibrary(File itemFile, File upgradeFile) {
@@ -63,6 +65,26 @@ public class HItemLibrary {
 
     public HItemStack get(ItemStack stack) {
         return get(org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(stack));
+    }
+
+    /**
+     * What kind of item this is, without reading or updating the data on it. Finds the same item as
+     * {@code get(stack).getItem()} and leaves the stack alone.
+     *
+     * @return null for items with data of other plugins and for items whose file is gone
+     */
+    public HItem getItem(net.minecraft.world.item.ItemStack stack) {
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom == null) {
+            return items.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        }
+        Optional<String> id = custom.getUnsafe().getString("hephaestus-id");
+        return id.isEmpty() ? null : items.get(Identifier.parse(id.get()));
+    }
+
+    /** @see #getItem(net.minecraft.world.item.ItemStack) */
+    public HItem getItem(ItemStack stack) {
+        return getItem(stack == null ? net.minecraft.world.item.ItemStack.EMPTY : org.bukkit.craftbukkit.inventory.CraftItemStack.unwrap(stack));
     }
 
     public void runIfPresent(NamespacedKey key, HLibraryAction action) {

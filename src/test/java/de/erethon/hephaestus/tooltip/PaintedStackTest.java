@@ -1,39 +1,28 @@
 package de.erethon.hephaestus.tooltip;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.TestPlugin;
 import de.erethon.hephaestus.items.HItem;
-import de.erethon.hephaestus.items.HItemLibrary;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HRarity;
 import de.erethon.hephaestus.translations.TranslationManager;
 import io.papermc.paper.adventure.PaperAdventure;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import net.kyori.adventure.translation.GlobalTranslator;
-import net.minecraft.SharedConstants;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.component.DataComponentInitializers;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
-import org.bukkit.craftbukkit.CraftRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import sun.misc.Unsafe;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -46,23 +35,8 @@ class PaintedStackTest {
 
     @BeforeAll
     static void createItem() throws Exception {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        // Servers fill in the default components of all items while they load their data packs
-        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup())
-                .forEach(DataComponentInitializers.PendingComponents::apply);
-        CraftRegistry.setMinecraftRegistry(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
-        // The plugin class only starts inside a server
-        Field unsafe = Unsafe.class.getDeclaredField("theUnsafe");
-        unsafe.setAccessible(true);
-        Hephaestus plugin = (Hephaestus) ((Unsafe) unsafe.get(null)).allocateInstance(Hephaestus.class);
-        Hephaestus.INSTANCE = plugin;
-        HItemLibrary library = (HItemLibrary) ((Unsafe) unsafe.get(null)).allocateInstance(HItemLibrary.class);
-        set(plugin, "itemLibrary", library);
-        set(plugin, "refining", new de.erethon.hephaestus.refining.Refining(plugin));
-        TranslationManager translations = new TranslationManager(plugin);
-        set(plugin, "translationManager", translations);
-        GlobalTranslator.translator().addSource(translations.getTranslationRegistry());
+        Hephaestus plugin = TestPlugin.create();
+        TranslationManager translations = plugin.getTranslationManager();
         translations.registerTranslation("hephaestus.item.erethon.sword.category", Locale.US, "Weapon");
         translations.registerTranslation("hephaestus.item.erethon.sword.flavour", Locale.US, "An old blade.");
         translations.registerTranslation("hephaestus.rarity.epic.name", Locale.US, "Epic");
@@ -70,15 +44,8 @@ class PaintedStackTest {
         translations.registerTranslation("hephaestus.upgrade.orb.empty_socket", Locale.US, "Empty socket: {0}");
         translations.registerTranslation("hephaestus.upgrade.orb_color.red", Locale.US, "Red");
 
-        Identifier key = Identifier.parse("erethon:sword");
-        sword = new HItem(key, Items.IRON_SWORD, DataComponentPatch.EMPTY);
-        set(library, "items", new java.util.HashMap<>(Map.of(key, sword)));
-    }
-
-    private static void set(Object owner, String name, Object value) throws Exception {
-        Field field = owner.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(owner, value);
+        sword = new HItem(Identifier.parse("erethon:sword"), Items.IRON_SWORD, DataComponentPatch.EMPTY);
+        TestPlugin.items(plugin, sword);
     }
 
     private static ItemStack sword() {

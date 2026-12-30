@@ -3,7 +3,6 @@ package de.erethon.hephaestus.blocks;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.BlockDropEntry;
 import de.erethon.hephaestus.items.HItem;
-import de.erethon.hephaestus.items.HItemStack;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -167,8 +166,8 @@ public class HBlockLibrary implements Listener {
             if (item != null && !item.getType().isItem()) {
                 return;
             }
-            HItem hItem = Hephaestus.getStack(item).getItem();
-            if (event.getClickedBlock() == null || hItem.getBlockData() == null) {
+            HItem hItem = Hephaestus.getItem(item);
+            if (event.getClickedBlock() == null || hItem == null || hItem.getBlockData() == null) {
                 return;
             }
             BlockFace face = event.getBlockFace();
@@ -210,9 +209,9 @@ public class HBlockLibrary implements Listener {
         Set<String> toolTags = new HashSet<>();
 
         if (toolItem != null && !toolItem.getType().isAir()) {
-            HItemStack hToolStack = Hephaestus.getStack(toolItem);
-            if (hToolStack != null && hToolStack.getItem() != null) {
-                toolTags.addAll(hToolStack.getItem().getTags());
+            HItem hTool = Hephaestus.getItem(toolItem);
+            if (hTool != null) {
+                toolTags.addAll(hTool.getTags());
             }
         }
 

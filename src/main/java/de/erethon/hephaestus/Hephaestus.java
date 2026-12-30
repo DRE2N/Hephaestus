@@ -100,6 +100,16 @@ public final class Hephaestus extends JavaPlugin {
         return INSTANCE.getLibrary().get(stack);
     }
 
+    /** The kind of item. Much cheaper than {@link #getStack}, which rebuilds the whole stack. */
+    public static HItem getItem(ItemStack stack) {
+        return INSTANCE.getLibrary().getItem(stack);
+    }
+
+    /** The kind of item. Much cheaper than {@link #getStack}, which rebuilds the whole stack. */
+    public static HItem getItem(org.bukkit.inventory.ItemStack stack) {
+        return INSTANCE.getLibrary().getItem(stack);
+    }
+
     public static HItem getItem(NamespacedKey key) {
         return INSTANCE.getLibrary().get(key);
     }

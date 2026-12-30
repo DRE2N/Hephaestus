@@ -7,6 +7,7 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.events.HItemEquipEvent;
 import de.erethon.hephaestus.events.HItemUnequipEvent;
 import de.erethon.hephaestus.items.Grindstone;
+import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.jobs.HJob;
@@ -58,7 +59,7 @@ public class HListener implements Listener {
             if (item.isEmpty()) {
                 continue;
             }
-            onItemLoad(item).updateVisuals();
+            onItemLoad(item);
         }
         if (event.equipment == null) { // A player might have no equipment
             return;
@@ -68,7 +69,7 @@ public class HListener implements Listener {
             if (item.isEmpty()) {
                 continue;
             }
-            onItemLoad(item).updateVisuals();
+            onItemLoad(item);
         }
     }
 
@@ -90,16 +91,15 @@ public class HListener implements Listener {
         if (event.getItem().getItemStack().getType() == org.bukkit.Material.AIR) {
             return;
         }
-        onItemLoad(event.getItem().getItemStack()).updateVisuals();
+        onItemLoad(event.getItem().getItemStack());
     }
 
     @EventHandler
     private void onDrop(EntityDropItemEvent event) {
-        HItemStack stack = Hephaestus.getStack(event.getItemDrop().getItemStack());
-        if (stack == null) {
-            return;
+        HItem item = Hephaestus.getItem(event.getItemDrop().getItemStack());
+        if (item != null && item.hasDropActions()) {
+            item.runDropActions(Hephaestus.getStack(event.getItemDrop().getItemStack()), event);
         }
-        stack.getItem().runDropActions(stack, event);
     }
 
     @EventHandler
@@ -108,12 +108,14 @@ public class HListener implements Listener {
         org.bukkit.inventory.ItemStack newItem = event.getNewItem();
         // Unequipping
         if (newItem.getType() == org.bukkit.Material.AIR) {
-            HItemStack stack = Hephaestus.getStack(oldItem);
-            if (stack == null) {
+            HItem item = Hephaestus.getItem(oldItem);
+            if (item == null) {
                 return;
             }
-            stack.getItem().runUnequipActions(stack, event);
-            new HItemUnequipEvent(stack.getItem(), event.getPlayer(), event).callEvent();
+            if (item.hasUnequipActions()) {
+                item.runUnequipActions(Hephaestus.getStack(oldItem), event);
+            }
+            new HItemUnequipEvent(item, event.getPlayer(), event).callEvent();
             return;
         }
         // A damaged item is a different item, filter it out
@@ -121,12 +123,14 @@ public class HListener implements Listener {
             return;
         }
         // Equipping
-        HItemStack stack = Hephaestus.getStack(newItem);
-        if (stack == null) {
+        HItem item = Hephaestus.getItem(newItem);
+        if (item == null) {
             return;
         }
-        stack.getItem().runEquipActions(stack, event);
-        new HItemEquipEvent(stack.getItem(), event.getPlayer(), event).callEvent();
+        if (item.hasEquipActions()) {
+            item.runEquipActions(Hephaestus.getStack(newItem), event);
+        }
+        new HItemEquipEvent(item, event.getPlayer(), event).callEvent();
     }
 
     @EventHandler
@@ -139,13 +143,17 @@ public class HListener implements Listener {
         if (event.getItem() == null) {
             return;
         }
-        HItemStack stack = Hephaestus.getStack(event.getItem());
-        if (stack == null) {
+        HItem item = Hephaestus.getItem(event.getItem());
+        if (item == null) {
             return;
         }
-        stack.getItem().runInteractActions(stack, event);
-        if (event.getAction().isRightClick()) {
-            stack.getItem().runRightClickSpells(event.getPlayer(), stack);
+        boolean castsSpells = event.getAction().isRightClick() && item.hasRightClickSpells();
+        if (castsSpells || item.hasInteractActions()) {
+            HItemStack stack = Hephaestus.getStack(event.getItem());
+            item.runInteractActions(stack, event);
+            if (castsSpells) {
+                item.runRightClickSpells(event.getPlayer(), stack);
+            }
         }
 
         // Handle grindstone interaction
@@ -226,12 +234,21 @@ public class HListener implements Listener {
         org.bukkit.inventory.ItemStack cursor = event.getCursor();
         org.bukkit.inventory.ItemStack current = event.getCurrentItem();
         if (cursor == null || current == null || cursor.isEmpty() || current.isEmpty()) return;
+        HItem heldItem = Hephaestus.getItem(cursor);
+        HItem clickedItem = Hephaestus.getItem(current);
+        if (heldItem == null || clickedItem == null) return;
+        // Works both ways: the orb onto the gear or the gear onto the orb
+        boolean orbHeld = heldItem.isOrbItem();
+        if (orbHeld == clickedItem.isOrbItem()) {
+            if (heldItem == clickedItem && !cursor.isSimilar(current)) {
+                // Reading them brings their data up to date, so old ones still stack with new ones
+                Hephaestus.getStack(cursor);
+                Hephaestus.getStack(current);
+            }
+            return;
+        }
         HItemStack held = Hephaestus.getStack(cursor);
         HItemStack clicked = Hephaestus.getStack(current);
-        if (held == null || clicked == null || held.getItem() == null || clicked.getItem() == null) return;
-        // Works both ways: the orb onto the gear or the gear onto the orb
-        boolean orbHeld = held.getItem().isOrbItem();
-        if (orbHeld == clicked.getItem().isOrbItem()) return;
         HItemStack orb = orbHeld ? held : clicked;
         HItemStack target = orbHeld ? clicked : held;
         if (!target.hasSockets()) {
@@ -314,12 +331,13 @@ public class HListener implements Listener {
                 || inventory.getHolder(false) instanceof DoubleChest);
     }
 
-    private HItemStack onItemLoad(ItemStack item) {
-        return HItemStack.getFromStack(item).update();
+    /** Reading an item also brings its data up to date. */
+    private void onItemLoad(ItemStack item) {
+        HItemStack.getFromStack(item);
     }
 
-    private HItemStack onItemLoad(org.bukkit.inventory.ItemStack item) {
-        return HItemStack.getFromStack(item).update();
+    private void onItemLoad(org.bukkit.inventory.ItemStack item) {
+        HItemStack.getFromStack(item);
     }
 
 }

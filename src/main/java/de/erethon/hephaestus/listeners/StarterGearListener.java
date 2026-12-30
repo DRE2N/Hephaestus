@@ -6,7 +6,6 @@ import de.erethon.hecate.events.PlayerSelectedClassEvent;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.integration.qxl.HephaestusQXLIntegration;
 import de.erethon.hephaestus.items.HItem;
-import de.erethon.hephaestus.items.HItemStack;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -62,8 +61,7 @@ public class StarterGearListener implements Listener {
     private static boolean carries(Hephaestus plugin, Player player, HItem weapon) {
         for (ItemStack stack : player.getInventory().getContents()) {
             if (stack == null || stack.isEmpty()) continue;
-            HItemStack hStack = plugin.getLibrary().get(stack);
-            if (hStack != null && hStack.getItem() == weapon) return true;
+            if (plugin.getLibrary().getItem(stack) == weapon) return true;
         }
         return false;
     }
