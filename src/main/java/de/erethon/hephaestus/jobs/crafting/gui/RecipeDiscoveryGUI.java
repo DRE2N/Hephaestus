@@ -130,21 +130,6 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
             return;
         }
 
-        plugin.getLogger().info("Attempting recipe discovery for player " + player.getName());
-        plugin.getLogger().info("Ingredients provided: " + ingredients.size());
-
-        // Debug: log each ingredient
-        for (int i = 0; i < ingredients.size(); i++) {
-            ItemStack stack = ingredients.get(i);
-            plugin.getLogger().info("  Ingredient " + i + ": " + stack.getType() + " x" + stack.getAmount());
-            String itemId = HItemUtil.getItemId(stack);
-            if (itemId != null) {
-                plugin.getLogger().info("    -> HItemStack ID: " + itemId);
-            } else {
-                plugin.getLogger().info("    -> Not an HItemStack (vanilla item)");
-            }
-        }
-
         JobCharacterBridgeUtil.getCharacterJobRecord(player).thenAccept(characterJob -> {
             if (characterJob == null) {
                 runSync(() -> tell(NamedTextColor.RED, "discovery.job_required"));
@@ -152,13 +137,11 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
             }
 
             String jobId = characterJob.job().getId();
-            plugin.getLogger().info("Player job: " + jobId);
 
             // Use the new discovery method that returns ALL recipes with matching ingredients
             List<JobRecipe> discoveredRecipes = recipeManager.discoverAllRecipesWithIngredients(jobId, ingredients);
 
             if (discoveredRecipes.isEmpty()) {
-                plugin.getLogger().info("No recipes discovered with these ingredients.");
                 boolean tooFew = recipeManager.needsMoreForDiscovery(jobId, ingredients);
                 List<Component> otherJobs = tooFew ? List.of() : recipeManager.getOtherJobsForDiscovery(jobId, ingredients).stream()
                         .map(plugin.getJobManager()::getJob)
@@ -176,8 +159,6 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
                 });
                 return;
             }
-
-            plugin.getLogger().info("Found " + discoveredRecipes.size() + " recipe(s) with matching ingredients");
 
             HCharacter character = characterJob.character();
 
