@@ -16,9 +16,9 @@ public final class HItemUtil {
         }
         HItem item = Hephaestus.getItem(stack);
         if (item != null && item.getKey() != null) {
-            return item.getKey().toString();
+            return Materials.ours(item.getKey().toString());
         }
-        return stack.getType().getKey().toString();
+        return Materials.ours(stack.getType().getKey().toString());
     }
 
     public static boolean matchesItemId(String itemId, ItemStack stack) {
@@ -26,14 +26,14 @@ public final class HItemUtil {
             return false;
         }
         String actualId = getItemId(stack);
-        return itemId.equals(actualId);
+        return Materials.ours(itemId).equals(actualId);
     }
 
     public static ItemStack createItemStack(String itemId, int amount) {
         if (itemId == null || itemId.isBlank()) {
             return null;
         }
-        HItem hItem = Hephaestus.getItem(itemId);
+        HItem hItem = Hephaestus.getItem(Materials.ours(itemId));
         if (hItem != null) {
             return hItem.createStack(Math.max(1, amount)).getBukkitStack();
         }

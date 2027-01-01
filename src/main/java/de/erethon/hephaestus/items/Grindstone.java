@@ -40,9 +40,6 @@ public class Grindstone {
 
     private final Hephaestus plugin = Hephaestus.INSTANCE;
     private final EconomyService eco = TychePlugin.getEconomyService();
-    private static final String RED_SHARDS_ID = "erethon:red_orb_shard";
-    private static final String BLUE_SHARDS_ID = "erethon:blue_orb_shard";
-    private static final String GREEN_SHARDS_ID = "erethon:green_orb_shard";
 
     private final Smoker block;
     private final PersistentDataContainer data;
@@ -105,6 +102,12 @@ public class Grindstone {
             pay(player, item);
             return;
         }
+        List<String> missing = plugin.getRefining().missingShards();
+        if (getSuccessChance() > 0 && !missing.isEmpty()) {
+            plugin.getLogger().warning("The grindstone is closed because these items do not exist: " + missing);
+            player.sendMessage(MenuStyle.message(player, "grindstone.closed").color(MenuStyle.BAD_COLOR));
+            return;
+        }
         // First click, ask for confirmation
         waitingForConfirmation.put(playerId, new Confirmation(item.clone(), System.currentTimeMillis() + CONFIRMATION_MILLIS));
         player.sendMessage(MenuStyle.message(player, "grindstone.confirm").color(MenuStyle.BAD_COLOR));
@@ -113,7 +116,9 @@ public class Grindstone {
     }
 
     private static List<HRolledUpgrade> orbs(HItemStack stack) {
-        return stack.getUpgrades().stream().filter(upgrade -> upgrade.getSourceItemId() != null).toList();
+        // An orb whose item is missing could not be given back
+        return stack.getUpgrades().stream()
+                .filter(upgrade -> upgrade.getSourceItemId() != null && Hephaestus.getItem(upgrade.getSourceItemId()) != null).toList();
     }
 
     /** Takes the money for as many orbs as the player can afford, and only then touches the item. */
@@ -175,10 +180,7 @@ public class Grindstone {
         if (amount <= 0) {
             return;
         }
-        eco.deposit(playerId, OwnerType.PLAYER, CURRENCY, amount, "Grindstone refund", playerId).exceptionally(error -> {
-            plugin.getLogger().log(Level.SEVERE, "Could not give " + amount + " back to " + playerId, error);
-            return null;
-        });
+        Payments.refund(plugin, playerId, amount, "Grindstone refund");
     }
 
     private void removeOrbs(Player player, int count, int pricePerOrb) {
@@ -231,7 +233,7 @@ public class Grindstone {
                 if (shardId != null) {
                     HItem shardItem = plugin.getLibrary().get(shardId);
                     if (shardItem != null) {
-                        ItemStack shard = shardItem.createStack(1, stack.getItemLevel()).getBukkitStack();
+                        ItemStack shard = shardItem.createStack(1).getBukkitStack();
                         Item droppedItem = dropLocation.getWorld().dropItemNaturally(dropLocation, shard, i -> {
                             i.setVelocity(i.getVelocity().multiply(0.2));
                             i.setCanMobPickup(false);
@@ -267,22 +269,13 @@ public class Grindstone {
             return null;
         }
 
-        return switch (color) {
-            case RED -> RED_SHARDS_ID;
-            case BLUE -> BLUE_SHARDS_ID;
-            case GREEN -> GREEN_SHARDS_ID;
-            case PRISMATIC -> {
-                // Randomly select one of the three shard colors
-                OrbColor[] shardColors = {OrbColor.RED, OrbColor.BLUE, OrbColor.GREEN};
-                OrbColor randomColor = shardColors[(int) (Math.random() * shardColors.length)];
-                yield switch (randomColor) {
-                    case RED -> RED_SHARDS_ID;
-                    case BLUE -> BLUE_SHARDS_ID;
-                    case GREEN -> GREEN_SHARDS_ID;
-                    default -> null;
-                };
-            }
-        };
+        Map<OrbColor, String> shards = plugin.getRefining().config().shards();
+        if (shards.containsKey(color) || shards.isEmpty()) {
+            return shards.get(color);
+        }
+        // Prismatic orbs fit every socket, so they can become any shard
+        List<String> any = List.copyOf(shards.values());
+        return any.get((int) (Math.random() * any.size()));
     }
 
     public static boolean isGrindstone(org.bukkit.block.Block block) {

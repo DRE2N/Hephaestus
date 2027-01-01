@@ -16,19 +16,25 @@ import java.util.TreeSet;
 /** The rules from refining.yml. */
 public record RefiningConfig(String block, double bonusPerStep, int orbLevelsPerStep, List<Integer> steps, int experience, Map<String, Set<String>> jobs,
                              TreeMap<Integer, String> materials, String orbJob, Map<OrbColor, String> shards,
-                             Merge merge, Reroll reroll) {
+                             Merge merge, Reroll reroll, Price price) {
 
     public static final int MOST_STEPS = 10;
     private static final String DEFAULT_BLOCK = "minecraft:smithing_table";
     private static final int DEFAULT_ORB_LEVELS = 2;
     private static final int MOST_ORB_LEVELS = 10;
+    private static final double DEFAULT_PRICE = 10;
+    private static final double DEFAULT_PRICE_PER_LEVEL = 2;
     static final RefiningConfig NONE = new RefiningConfig("", 0, 0, List.of(), 0, Map.of(), new TreeMap<>(), "", Map.of(),
-            new Merge(3, 0, 0, 0, 0), new Reroll(0, 0));
+            new Merge(3, 0, 0, 0, 0), new Reroll(0, 0), new Price(0, 0));
 
     public record Merge(int orbs, int shards, int levels, int maxLevel, int experience) {
     }
 
     public record Reroll(int shards, int experience) {
+    }
+
+    /** In herone for the first step. The second costs twice as much, and so on. */
+    public record Price(double base, double perLevel) {
     }
 
     public static RefiningConfig load(ConfigurationSection config) {
@@ -49,7 +55,8 @@ public record RefiningConfig(String block, double bonusPerStep, int orbLevelsPer
                 config.getInt("reinforcing.experience"), jobs, materials, config.getString("orbs.job", ""), shards,
                 new Merge(config.getInt("orbs.merge.orbs", 3), config.getInt("orbs.merge.shards"), config.getInt("orbs.merge.levels", 2),
                         config.getInt("orbs.merge.maxLevel", 20), config.getInt("orbs.merge.experience")),
-                new Reroll(config.getInt("orbs.reroll.shards"), config.getInt("orbs.reroll.experience")));
+                new Reroll(config.getInt("orbs.reroll.shards"), config.getInt("orbs.reroll.experience")),
+                new Price(config.getDouble("reinforcing.price.base", DEFAULT_PRICE), config.getDouble("reinforcing.price.perLevel", DEFAULT_PRICE_PER_LEVEL)));
     }
 
     private static Set<String> keys(ConfigurationSection config, String path) {
@@ -108,8 +115,9 @@ public record RefiningConfig(String block, double bonusPerStep, int orbLevelsPer
         if (config.getInt("orbs.merge.maxLevel") < 1) {
             problems.add("The highest level of merged orbs must be at least 1.");
         }
-        for (String path : List.of("reinforcing.experience", "orbs.merge.shards", "orbs.merge.experience", "orbs.reroll.shards", "orbs.reroll.experience")) {
-            if (config.getInt(path) < 0) {
+        for (String path : List.of("reinforcing.experience", "orbs.merge.shards", "orbs.merge.experience", "orbs.reroll.shards", "orbs.reroll.experience",
+                "reinforcing.price.base", "reinforcing.price.perLevel")) {
+            if (config.getDouble(path) < 0) {
                 problems.add(path + " must not be negative.");
             }
         }
@@ -133,6 +141,11 @@ public record RefiningConfig(String block, double bonusPerStep, int orbLevelsPer
     /** The ingots for the next step, or 0 if there is none. */
     public int ingots(int reinforcement) {
         return reinforcement < 0 || reinforcement >= steps.size() ? 0 : steps.get(reinforcement);
+    }
+
+    /** What the next step costs in herone, or 0 if there is none. */
+    public long price(int itemLevel, int reinforcement) {
+        return ingots(reinforcement) == 0 ? 0 : Math.round((price.base() + price.perLevel() * itemLevel) * (reinforcement + 1));
     }
 
     /** The item that reinforces gear of this level, or null. */

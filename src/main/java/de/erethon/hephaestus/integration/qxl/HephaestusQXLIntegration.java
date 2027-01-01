@@ -17,6 +17,7 @@ public final class HephaestusQXLIntegration {
     public static void register() {
         QuestsXL qxl = QuestsXL.get();
         qxl.registerComponent(QRegistries.ACTIONS, "open_shop", OpenShopAction::new);
+        qxl.registerComponent(QRegistries.ACTIONS, "open_repair", OpenRepairAction::new);
         qxl.registerComponent(QRegistries.ACTIONS, "give_starter_weapon", GiveStarterWeaponAction::new);
     }
 

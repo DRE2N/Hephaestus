@@ -2,10 +2,15 @@ package de.erethon.hephaestus;
 
 import de.erethon.bedrock.database.BedrockDBConnection;
 import de.erethon.hecate.Hecate;
+import de.erethon.hephaestus.crafting.OwnResults;
+import de.erethon.hephaestus.items.ItemUpdates;
+import de.erethon.hephaestus.items.Materials;
 import de.erethon.hephaestus.menu.PaintedMenu;
 import de.erethon.hephaestus.menu.PendingTrades;
 import de.erethon.hephaestus.refining.Refining;
 import de.erethon.hephaestus.refining.RefiningMenu;
+import de.erethon.hephaestus.repair.Repairs;
+import de.erethon.hephaestus.repair.WearListener;
 import de.erethon.hephaestus.supplies.Supplies;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseDatabaseManager;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
@@ -58,6 +63,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
@@ -83,6 +90,9 @@ public final class Hephaestus extends JavaPlugin {
     private Accessories accessories;
     private TooltipListener tooltips;
     private final Refining refining = new Refining(this);
+    private final Repairs repairs = new Repairs(this);
+    private ItemUpdates itemUpdates;
+    private ItemInteractionOverrideListener interactionOverrides;
     private Supplies supplies;
     private PendingTrades pendingTrades;
 
@@ -136,6 +146,8 @@ public final class Hephaestus extends JavaPlugin {
         translationManager.initialize();
 
         refining.reload();
+        repairs.reload();
+        Materials.reload(this);
 
         // Initialize database and job system
         initializeJobSystem();
@@ -155,6 +167,9 @@ public final class Hephaestus extends JavaPlugin {
 
         // Always check for and register missing vanilla items
         generateDefaultItems();
+        if (auctionHouseManager != null) {
+            auctionHouseManager.sortGear();
+        }
 
         try {
             cosmeticWardrobe = new CosmeticWardrobe(this);
@@ -173,9 +188,11 @@ public final class Hephaestus extends JavaPlugin {
         supplies = new Supplies(this);
         supplies.enable();
 
-        ItemInteractionOverrideListener interactionOverrideListener = new ItemInteractionOverrideListener(this);
-        Bukkit.getPluginManager().registerEvents(interactionOverrideListener, this);
-        interactionOverrideListener.registerSmeltingRecipes();
+        interactionOverrides = new ItemInteractionOverrideListener(this);
+        Bukkit.getPluginManager().registerEvents(interactionOverrides, this);
+        interactionOverrides.registerSmeltingRecipes();
+        OwnResults.replace();
+        Bukkit.getPluginManager().registerEvents(new WearListener(this), this);
 
         // Initialize shop system AFTER items are loaded
         initializeShops();
@@ -186,6 +203,10 @@ public final class Hephaestus extends JavaPlugin {
         File vanillaRecipesFile = new File(getDataFolder(), "vanilla_recipes.yml");
         vanillaRecipeManager = new VanillaRecipeManager(this, vanillaRecipesFile);
         Bukkit.getPluginManager().registerEvents(new CraftingListener(this, vanillaRecipeManager), this);
+
+        itemUpdates = new ItemUpdates(this);
+        itemUpdates.enable();
+        logMissingItems();
 
         // let's hope Spellbook is ready here. We have to test this.
         File equipmentFile = new File(getDataFolder(), "equipment.yml");
@@ -304,6 +325,46 @@ public final class Hephaestus extends JavaPlugin {
             getLogger().severe("Failed to initialize job system: " + e.getMessage());
             e.printStackTrace();
         }
+    }
+
+    /** Everything that depends on the item files starts over. Players get their changed items in the next ticks. */
+    public void itemsReloaded() {
+        if (itemUpdates == null) {
+            return;
+        }
+        runLater(() -> {
+            refining.reload();
+            repairs.reload();
+            Materials.reload(this);
+            if (recipeManager != null) {
+                recipeManager.reloadRecipes();
+            }
+            registerRecipes();
+            itemUpdates.checkEveryone();
+            logMissingItems();
+        });
+    }
+
+    /** Also needed after the server loaded its data packs again, as that forgets all changes. */
+    public void registerRecipes() {
+        interactionOverrides.registerSmeltingRecipes();
+        vanillaRecipeManager.reload();
+        OwnResults.replace();
+    }
+
+    /** What the configs ask players for, but no file defines. Nothing is taken for it. */
+    private void logMissingItems() {
+        Set<String> needed = new TreeSet<>(refining.config().shards().values());
+        needed.addAll(refining.config().materials().values());
+        needed.addAll(Materials.current().replace().values());
+        needed.removeIf(id -> itemLibrary.get(id) != null);
+        if (!needed.isEmpty()) {
+            getLogger().warning("These items are needed, but do not exist: " + String.join(", ", needed));
+        }
+    }
+
+    public Repairs getRepairs() {
+        return repairs;
     }
 
     public Refining getRefining() {

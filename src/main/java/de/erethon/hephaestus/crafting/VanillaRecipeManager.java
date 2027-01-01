@@ -4,6 +4,7 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HItemUtil;
+import de.erethon.hephaestus.items.Materials;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -198,9 +199,10 @@ public class VanillaRecipeManager {
 
     private RecipeChoice createRecipeChoice(String itemId) {
         // Try HItem first
-        HItem hItem = Hephaestus.getItem(itemId);
+        HItem hItem = Hephaestus.getItem(Materials.ours(itemId));
         if (hItem != null && !hItem.isVanilla()) {
-            return new RecipeChoice.ExactChoice(hItem.createStack().getBukkitStack());
+            // By ID, as the data of the item changes with its file
+            return RecipeChoice.predicateChoice(stack -> HItemUtil.matchesItemId(itemId, stack), hItem.createStack().getBukkitStack());
         }
 
         // Try vanilla material
@@ -272,12 +274,6 @@ public class VanillaRecipeManager {
             return false;
         }
 
-        HItem requiredItem = Hephaestus.getItem(required);
-        HItem actualItem = Hephaestus.getItem(actual);
-        if (requiredItem != null && actualItem != null) {
-            // Both are HItems - compare the base HItem types
-            return requiredItem.getKey().equals(actualItem.getKey());
-        }
         String requiredId = HItemUtil.getItemId(required);
         String actualId = HItemUtil.getItemId(actual);
         return requiredId != null && requiredId.equals(actualId);

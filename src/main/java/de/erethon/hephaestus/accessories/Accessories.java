@@ -5,6 +5,7 @@ import de.erethon.hecate.classes.Traitline;
 import de.erethon.hecate.data.HCharacter;
 import de.erethon.hecate.events.PlayerSelectedCharacterEvent;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.items.ItemUpdates;
 import de.erethon.rhea.Rhea;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
@@ -265,17 +266,24 @@ public final class Accessories implements Listener {
         if (stored == null || !character.getCharacterID().toString().equals(stored.get(characterKey, PersistentDataType.STRING))) {
             return worn;
         }
+        boolean changed = false;
         for (AccessorySlot slot : AccessorySlot.values()) {
             byte[] bytes = stored.get(slotKey(slot), PersistentDataType.BYTE_ARRAY);
             if (bytes == null) {
                 continue;
             }
             try {
-                worn.put(slot, ItemStack.deserializeBytes(bytes));
+                ItemStack item = ItemStack.deserializeBytes(bytes);
+                ItemStack updated = ItemUpdates.updated(item);
+                changed |= updated != item;
+                worn.put(slot, updated);
             } catch (RuntimeException exception) {
                 plugin.getLogger().log(Level.WARNING, "Could not read the " + slot.key() + " of character " + character.getCharacterID(), exception);
                 return null;
             }
+        }
+        if (changed) {
+            save(player, character, worn);
         }
         return worn;
     }

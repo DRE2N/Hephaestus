@@ -20,7 +20,10 @@ public class HEquipmentManager {
             return;
         }
         this.cfg = YamlConfiguration.loadConfiguration(file);
-        load();
+        // Set bonuses come from orbs. Sets of gear are unfinished and stay off
+        if (cfg.getBoolean("enabled", false)) {
+            load();
+        }
     }
 
     public void addEquipmentSet(String tag, EquipmentSet equipmentSet) {

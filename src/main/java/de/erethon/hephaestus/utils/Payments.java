@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.utils;
 
+import de.erethon.hephaestus.Hephaestus;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.exceptions.EconomyException;
 import de.erethon.tyche.exceptions.InsufficientFundsException;
@@ -10,6 +11,7 @@ import java.sql.SQLTransientConnectionException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -45,6 +47,19 @@ public final class Payments {
         }
         return settle(TychePlugin.getEconomyService().deposit(player, OwnerType.PLAYER, CURRENCY, amount, reason, player),
                 amount + " herone to " + player + " (" + reason + ")", logger);
+    }
+
+    /** Gives money back for something that could not be done after all. Also works while the server stops. */
+    public static void refund(Hephaestus plugin, UUID player, long amount, String reason) {
+        if (amount <= 0) {
+            return;
+        }
+        Supplier<String> what = () -> "refund of " + amount + " herone to " + player + " (" + reason + ")";
+        plugin.getPendingTrades().add(what, deposit(player, amount, reason, plugin.getLogger()), (paid, error) -> {
+            if (error != null || !paid) {
+                plugin.getLogger().log(Level.SEVERE, "Could not give money back: " + what.get(), error);
+            }
+        });
     }
 
     static CompletableFuture<Boolean> settle(CompletableFuture<?> booking, String what, Logger logger) {

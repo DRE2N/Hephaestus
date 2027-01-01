@@ -8,6 +8,8 @@ import de.erethon.hephaestus.jobs.CharacterJob;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.hephaestus.menu.PaintedMenu;
+import de.erethon.hephaestus.utils.Carried;
+import de.erethon.hephaestus.utils.Payments;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
 
 /**
  * The workbench of smiths and goldsmiths: players put an item in and see what they can do with it. The item leaves
@@ -240,8 +243,12 @@ public final class RefiningMenu extends PaintedMenu {
     }
 
     private ItemStack action(String icon, String key, List<Component> problems) {
+        return action(icon, key, List.of(), problems);
+    }
+
+    private ItemStack action(String icon, String key, List<Component> details, List<Component> problems) {
         return MenuStyle.icon(problems.isEmpty() ? icon : "crafting/craft_off", text(key),
-                problems.stream().map(problem -> problem.color(MenuStyle.BAD_COLOR)).toList());
+                Stream.concat(details.stream(), problems.stream().map(problem -> problem.color(MenuStyle.BAD_COLOR))).toList());
     }
 
     /** A material with the needed amount as the size of the stack. */
@@ -285,7 +292,8 @@ public final class RefiningMenu extends PaintedMenu {
         if (count(material) < ingots) {
             problems.add(text("missing", name(material)));
         }
-        inventory.setItem(REINFORCE_SLOT, action("crafting/craft", "reinforce", problems));
+        long price = config.price(stack.getItemLevel(), done);
+        inventory.setItem(REINFORCE_SLOT, action("crafting/craft", "reinforce", price > 0 ? List.of(text("price", number(price))) : List.of(), problems));
     }
 
     private ItemStack step(int step) {
@@ -300,6 +308,10 @@ public final class RefiningMenu extends PaintedMenu {
             lines.add(text("step_done").color(MenuStyle.GOOD_COLOR));
         } else if (material != null) {
             lines.add(text("cost", number(config.ingots(step - 1)), name(material)));
+            long price = config.price(stack.getItemLevel(), step - 1);
+            if (price > 0) {
+                lines.add(text("price", number(price)));
+            }
         }
         String icon = step <= done ? "menu/step_done" : step == done + 1 ? "menu/step" : "menu/step_off";
         return MenuStyle.icon(icon, text("step", number(step)), lines);
@@ -315,10 +327,38 @@ public final class RefiningMenu extends PaintedMenu {
             refuse("job_level", number(stack.getItemLevel()));
             return;
         }
-        if (!take(material, ingots)) {
+        if (count(material) < ingots) {
             refuse("missing", name(material));
             return;
         }
+        long price = config.price(stack.getItemLevel(), stack.getReinforcement());
+        if (price <= 0) {
+            take(material, ingots);
+            improve(ingots);
+            return;
+        }
+        if (!Payments.isAvailable()) {
+            refuse("no_economy");
+            return;
+        }
+        HItemStack paidFor = stack;
+        trade(() -> price + " herone to reinforce " + paidFor.getItem().getKey(),
+                Payments.withdraw(player.getUniqueId(), price, "Reinforcing gear", plugin.getLogger()), paid -> {
+            if (paid == null) {
+                refresh();
+            } else if (!paid) {
+                refuse("no_money", number(price));
+            } else if (stack != paidFor || !isOpen() || !take(material, ingots)) {
+                // The menu was closed meanwhile or the ingots are gone
+                Payments.refund(plugin, player.getUniqueId(), price, "Reinforcing refund");
+                refuse("returned");
+            } else {
+                improve(ingots);
+            }
+        });
+    }
+
+    private void improve(int ingots) {
         stack.setReinforcement(stack.getReinforcement() + 1);
         hold(stack.getBukkitStack().clone());
         done(Sound.BLOCK_ANVIL_USE, (long) config.experience() * ingots);
@@ -417,31 +457,11 @@ public final class RefiningMenu extends PaintedMenu {
     }
 
     private int count(String id) {
-        int count = 0;
-        for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (item != null && id.equals(HItemUtil.getItemId(item))) {
-                count += item.getAmount();
-            }
-        }
-        return count;
+        return Carried.count(player, id);
     }
 
     private boolean take(String id, int amount) {
-        if (count(id) < amount) {
-            return false;
-        }
-        ItemStack[] contents = player.getInventory().getStorageContents();
-        for (int slot = 0; slot < contents.length && amount > 0; slot++) {
-            if (contents[slot] == null || !id.equals(HItemUtil.getItemId(contents[slot]))) {
-                continue;
-            }
-            int taken = Math.min(amount, contents[slot].getAmount());
-            amount -= taken;
-            ItemStack left = contents[slot].clone();
-            left.setAmount(left.getAmount() - taken);
-            player.getInventory().setItem(slot, left.getAmount() == 0 ? null : left);
-        }
-        return true;
+        return Carried.take(player, id, amount);
     }
 
     private void refuse(String key, Component... arguments) {

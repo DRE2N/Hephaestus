@@ -15,15 +15,12 @@ import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
 import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
 import de.erethon.hephaestus.refining.RefiningConfig;
 import de.erethon.hephaestus.refining.RefiningMenu;
+import de.erethon.hephaestus.repair.RepairStation;
 import de.erethon.hephaestus.utils.HUpgradeResult;
-import de.erethon.papyrus.events.ContainerLoadEvent;
-import de.erethon.papyrus.events.PlayerInventoryLoadEvent;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ItemStack;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -33,7 +30,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDropItemEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
@@ -51,48 +47,6 @@ import java.util.Set;
 public class HListener implements Listener {
 
     public HListener(Hephaestus plugin) {
-    }
-
-    @EventHandler
-    private void onPlayerInventoryLoad(PlayerInventoryLoadEvent event) {
-        Player player = (Player) event.player.getBukkitEntity();
-        for (ItemStack item : event.items) {
-            if (item.isEmpty()) {
-                continue;
-            }
-            onItemLoad(item);
-        }
-        if (event.equipment == null) { // A player might have no equipment
-            return;
-        }
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            ItemStack item = event.equipment.get(slot);
-            if (item.isEmpty()) {
-                continue;
-            }
-            onItemLoad(item);
-        }
-    }
-
-    @EventHandler
-    private void onContainerLoad(ContainerLoadEvent event){
-        for (ItemStack item : event.stacks) {
-            if (item.isEmpty()) {
-                continue;
-            }
-            onItemLoad(item);
-        }
-    }
-
-    @EventHandler
-    private void onPickup(EntityPickupItemEvent event) {
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        if (event.getItem().getItemStack().getType() == org.bukkit.Material.AIR) {
-            return;
-        }
-        onItemLoad(event.getItem().getItemStack());
     }
 
     @EventHandler
@@ -136,6 +90,13 @@ public class HListener implements Listener {
 
     @EventHandler
     private void onInteract(PlayerInteractEvent event) {
+        if (event.getAction().isRightClick() && event.getClickedBlock() != null && RepairStation.isStation(event.getClickedBlock())) {
+            event.setCancelled(true);
+            if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND) {
+                Hephaestus.INSTANCE.getRepairs().open(event.getPlayer());
+            }
+            return;
+        }
         handleJobCraftingBlockInteraction(event);
 
         if (!(event.hasItem() && event.getItem() != null)) {
@@ -336,14 +297,4 @@ public class HListener implements Listener {
     private void onQuit(PlayerQuitEvent event) {
         Grindstone.forget(event.getPlayer().getUniqueId());
     }
-
-    /** Reading an item also brings its data up to date. */
-    private void onItemLoad(ItemStack item) {
-        HItemStack.getFromStack(item);
-    }
-
-    private void onItemLoad(org.bukkit.inventory.ItemStack item) {
-        HItemStack.getFromStack(item);
-    }
-
 }

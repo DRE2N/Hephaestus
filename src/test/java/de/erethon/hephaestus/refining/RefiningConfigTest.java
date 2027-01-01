@@ -35,6 +35,16 @@ class RefiningConfigTest {
     }
 
     @Test
+    void everyStepCostsMore() {
+        YamlConfiguration file = defaults();
+        file.set("reinforcing.price", null);
+        RefiningConfig config = RefiningConfig.load(file);
+        assertEquals(30, config.price(10, 0));
+        assertEquals(150, config.price(10, 4));
+        assertEquals(0, config.price(10, 5));
+    }
+
+    @Test
     void everyStepRaisesTheOrbLimit() {
         YamlConfiguration file = defaults();
         assertEquals(10, RefiningConfig.load(file).orbLimit(10, 0));

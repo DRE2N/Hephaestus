@@ -5,8 +5,10 @@ import de.erethon.hephaestus.TestPlugin;
 import de.erethon.hephaestus.items.upgrades.HItemUpgrade;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -20,9 +22,11 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -179,6 +183,34 @@ class ItemReloadTest {
         passed = 60_000;
         library.reload();
         assertEquals(List.of(), openedBy(library::reload));
+    }
+
+    @Test
+    void existingStacksKeepWhatWasRolledAndEarned() throws Exception {
+        change("sword", "baseAttributes.armor.1", List.of(Map.of("min", 1, "max", 9, "weight", 1)));
+        library.reload();
+        HItemStack rolled = item("sword").createStack(1, 12, "red", HRarity.RARE);
+        rolled.setReinforcement(2);
+        ItemStack old = CraftItemStack.unwrap(rolled.getBukkitStack());
+        old.setDamageValue(50);
+        assertFalse(HItemStack.isOutdated(item("sword"), old));
+
+        change("sword", "baseAttributes.armor.1", List.of(Map.of("min", 20, "max", 30, "weight", 1)));
+        change("sword", "baseAttributes.armor_toughness.1", List.of(Map.of("min", 2, "max", 3, "weight", 1)));
+        library.reload();
+        assertTrue(HItemStack.isOutdated(item("sword"), old));
+        ItemStack updated = HItemStack.refreshed(item("sword"), old);
+        HItemStack data = HItemStack.read(item("sword"), updated);
+        assertFalse(HItemStack.isOutdated(item("sword"), updated));
+        assertEquals(12, data.getItemLevel());
+        assertEquals(HRarity.RARE, data.getRarity());
+        assertEquals(2, data.getReinforcement());
+        assertEquals(1, data.getSockets().size());
+        assertEquals(50, updated.getDamageValue());
+        assertEquals(rolled.getRolledBaseAttributes().get("minecraft:armor"), data.getRolledBaseAttributes().get("minecraft:armor"));
+        assertTrue(data.getRolledBaseAttributes().get("minecraft:armor_toughness") >= 2);
+        assertEquals(20, Wear.scale(10, 100, 200));
+        assertEquals(99, Wear.scale(200, 200, 100));
     }
 
     private void assertSameAsAFullLoad() {

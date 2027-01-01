@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.jobs.crafting;
 
 import de.erethon.hephaestus.items.HRarity;
+import de.erethon.hephaestus.items.Materials;
 import org.bukkit.configuration.ConfigurationSection;
 
 public class RecipeResult {
@@ -55,7 +56,7 @@ public class RecipeResult {
 
     public static RecipeResult deserialize(ConfigurationSection section) {
         return new RecipeResult(
-                section.getString("itemId"),
+                Materials.ours(section.getString("itemId")),
                 section.getInt("amount"),
                 section.getInt("itemLevel", 0),
                 HRarity.valueOf(section.getString("rarity", "COMMON")),

@@ -13,6 +13,7 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.accessories.AccessorySlot;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.items.Wear;
 import de.erethon.hephaestus.items.sets.EquipmentSet;
 import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.papyrus.events.ItemModifierAddEvent;
@@ -223,6 +224,11 @@ public class EquipmentListener implements Listener {
         // This comes once for every attribute of the item
         ItemStack item = event.getItemStack();
         net.minecraft.world.item.ItemStack stack = CraftItemStack.unwrap(item);
+        // Comes again whenever the item takes damage or is repaired
+        if (Wear.isWornOut(stack) && Wear.isGear(Hephaestus.getItem(stack))) {
+            event.setCancelled(true);
+            return;
+        }
         Checked check = new Checked(plugin.getServer().getCurrentTick(), stack, stack.get(DataComponents.CUSTOM_DATA), Hephaestus.getItem(stack),
                 hCharacter, hCharacter.getLevel(), hCharacter.getTraitline());
         if (!check.sameAs(lastCheck)) {

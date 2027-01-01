@@ -7,8 +7,11 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 public class JobRecipe {
 
@@ -131,6 +134,37 @@ public class JobRecipe {
         }
         // For dynamic recipes, show the lowest tier (tier 0) result for display
         return resultModifier.calculateResult(0);
+    }
+
+    /** @return this recipe without the materials that nobody can get, or null if it cannot be made without them */
+    JobRecipe without(Set<String> unobtainable) {
+        List<RecipeIngredient> left = ingredients.stream().map(ingredient -> ingredient.without(unobtainable)).toList();
+        if (left.stream().anyMatch(Objects::isNull)) {
+            return null;
+        }
+        if (left.equals(ingredients)) {
+            return this;
+        }
+        return hasDynamicResult()
+                ? new JobRecipe(id, displayName, jobId, requiredLevel, left, resultModifier, baseExperience, craftingTime, minRarity, discoverable)
+                : new JobRecipe(id, displayName, jobId, requiredLevel, left, result, baseExperience, craftingTime, minRarity, discoverable);
+    }
+
+    /** Every item that this recipe can make. */
+    Set<String> possibleResults() {
+        if (!hasDynamicResult()) {
+            return Set.of(result.getItemId());
+        }
+        Set<String> results = new HashSet<>();
+        for (RecipeIngredient ingredient : ingredients) {
+            if (ingredient.isChoice()) {
+                ingredient.getChoice().getOptions().forEach(option -> results.add(resultModifier.calculateResult(option.getTier()).getItemId()));
+            }
+        }
+        if (results.isEmpty()) {
+            results.add(resultModifier.calculateResult(0).getItemId());
+        }
+        return results;
     }
 
     public long getBaseExperience() {

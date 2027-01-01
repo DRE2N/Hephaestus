@@ -9,6 +9,8 @@ reinforcing:
   orbLevelsPerStep: 2
   # Ingots for each step.
   steps: [2, 4, 6, 8, 10]
+  # Herone for the first step: base + perLevel x level of the item. The second step costs twice as much, and so on.
+  price: {base: 10, perLevel: 2}
   # Experience for the job, for every ingot.
   experience: 8
   # Which items a job can reinforce, by tag.

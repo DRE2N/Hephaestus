@@ -1,7 +1,11 @@
 package de.erethon.hephaestus.jobs.crafting;
 
+import de.erethon.hephaestus.items.Materials;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
+
+import java.util.List;
+import java.util.Set;
 
 public class RecipeIngredient {
 
@@ -90,6 +94,19 @@ public class RecipeIngredient {
         return option != null ? option.getTier() : 0;
     }
 
+    /** @return this ingredient with what is left of its choice, or null if nobody can get it */
+    public RecipeIngredient without(Set<String> unobtainable) {
+        if (!isChoice()) {
+            return unobtainable.contains(itemId) ? null : this;
+        }
+        List<IngredientChoice.IngredientOption> left = choice.getOptions().stream()
+                .filter(option -> !unobtainable.contains(option.getItemId())).toList();
+        if (left.size() == choice.getOptions().size()) {
+            return this;
+        }
+        return left.isEmpty() ? null : new RecipeIngredient(new IngredientChoice(choice.getChoiceId(), left), amount, minLevel, consumeOnCraft);
+    }
+
     public void serialize(ConfigurationSection section) {
         if (isChoice()) {
             section.set("type", "choice");
@@ -119,7 +136,7 @@ public class RecipeIngredient {
         }
 
         // Default to fixed ingredient
-        String itemId = section.getString("itemId");
+        String itemId = Materials.ours(section.getString("itemId"));
         return new RecipeIngredient(itemId, amount, minLevel, consumeOnCraft);
     }
 }

@@ -118,6 +118,8 @@ public class HItem {
     private boolean needsSave;
     private boolean namesSpells;
     private boolean patchUnreadable;
+    /** Changes with the content of the file, so stacks can tell whether they are up to date. */
+    private int version;
 
     public HItem(File file) {
         this(file, YamlConfiguration.loadConfiguration(file));
@@ -140,6 +142,14 @@ public class HItem {
         this.patch = sanitizePatch(patch == null ? DataComponentPatch.EMPTY : patch);
         this.file = null;
         needsSave = true;
+    }
+
+    int getVersion() {
+        return version;
+    }
+
+    void setVersion(int version) {
+        this.version = version;
     }
 
     public void registerInteractAction(HItemInteractAction action) {
@@ -625,6 +635,14 @@ public class HItem {
         return key.getNamespace().equals("minecraft");
     }
 
+    /**
+     * Whether the item is a vanilla material or our version of it, like our iron ingot that is based on the vanilla one.
+     * Everything else only borrows its base item and is no material for vanilla recipes. The server has the same rule.
+     */
+    public boolean isVanillaMaterial() {
+        return isVanilla() || key.getPath().equals(getBaseItemKey().getPath()) && baseItem.getDefaultInstance().getMaxStackSize() > 1;
+    }
+
     private void load() {
         key = Identifier.parse(config.getString("key", "hephaestus:default"));
         if (BuiltInRegistries.ITEM.get(Identifier.parse(config.getString("baseItem", "minecraft:stone"))).isPresent()) {
@@ -1052,12 +1070,12 @@ public class HItem {
         if (original == null || original == DataComponentPatch.EMPTY) {
             return original;
         }
-        boolean hasCustom = original.map.containsKey(DataComponents.CUSTOM_DATA);
-        if (!hasCustom) {
+        // The wear belongs to the stack as well, or every update would repair it
+        if (!original.map.containsKey(DataComponents.CUSTOM_DATA) && !original.map.containsKey(DataComponents.DAMAGE)) {
             return original;
         }
-        DataComponentPatch sanitized = original.forget(type -> type == DataComponents.CUSTOM_DATA);
-        plugin.getLogger().fine("Stripped CUSTOM_DATA from patch for " + key);
+        DataComponentPatch sanitized = original.forget(type -> type == DataComponents.CUSTOM_DATA || type == DataComponents.DAMAGE);
+        plugin.getLogger().fine("Stripped CUSTOM_DATA and DAMAGE from patch for " + key);
         return sanitized;
     }
 

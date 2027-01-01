@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.jobs.crafting;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.items.Materials;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -8,9 +9,12 @@ import org.bukkit.inventory.ItemStack;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class RecipeManager {
@@ -45,7 +49,42 @@ public class RecipeManager {
             totalLoaded += loaded;
         }
 
-        Hephaestus.log("Loaded " + totalLoaded + " recipes from " + recipeFiles.size() + " file(s)");
+        int hidden = totalLoaded - hideUnobtainable(recipesByJob, Materials.current().unobtainable());
+        Hephaestus.log("Loaded " + totalLoaded + " recipes from " + recipeFiles.size() + " file(s)"
+                + (hidden > 0 ? ", hid " + hidden + " of them that need items nobody can get" : ""));
+    }
+
+    /**
+     * Removes recipes that need something nobody can get, and then those that need what only such recipes make.
+     *
+     * @return how many recipes are left
+     */
+    static int hideUnobtainable(Map<String, Map<String, JobRecipe>> recipesByJob, Set<String> unobtainable) {
+        Set<String> missing = new HashSet<>(unobtainable);
+        Set<String> crafted = possibleResults(recipesByJob);
+        boolean changed = true;
+        while (changed) {
+            for (Map<String, JobRecipe> recipes : recipesByJob.values()) {
+                for (Iterator<Map.Entry<String, JobRecipe>> iterator = recipes.entrySet().iterator(); iterator.hasNext(); ) {
+                    Map.Entry<String, JobRecipe> entry = iterator.next();
+                    JobRecipe left = entry.getValue().without(missing);
+                    if (left == null) {
+                        iterator.remove();
+                    } else {
+                        entry.setValue(left);
+                    }
+                }
+            }
+            Set<String> gone = new HashSet<>(crafted);
+            gone.removeAll(possibleResults(recipesByJob));
+            changed = missing.addAll(gone);
+        }
+        return recipesByJob.values().stream().mapToInt(Map::size).sum();
+    }
+
+    private static Set<String> possibleResults(Map<String, Map<String, JobRecipe>> recipesByJob) {
+        return recipesByJob.values().stream().flatMap(recipes -> recipes.values().stream())
+                .flatMap(recipe -> recipe.possibleResults().stream()).collect(Collectors.toSet());
     }
 
     /**

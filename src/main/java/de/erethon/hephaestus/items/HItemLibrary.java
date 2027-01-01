@@ -41,6 +41,7 @@ public class HItemLibrary {
     // Replaced as a whole on reload, as network threads read them
     private volatile Map<Identifier, HItem> items = new HashMap<>();
     private volatile Map<String, HItemUpgrade> upgrades = new HashMap<>();
+    private volatile Map<String, Integer> upgradeVersions = Map.of();
     private Map<File, Source<HItem>> itemSources = new HashMap<>();
     private Map<File, Source<HItemUpgrade>> upgradeSources = new HashMap<>();
 
@@ -144,6 +145,11 @@ public class HItemLibrary {
         return upgrades.get(id);
     }
 
+    /** Changes with the content of the file. */
+    int getUpgradeVersion(String id) {
+        return upgradeVersions.getOrDefault(id, 0);
+    }
+
     public void registerUpgrade(HItemUpgrade upgrade) {
         upgrades.put(upgrade.getId(), upgrade);
         TooltipCache.invalidate();
@@ -190,10 +196,12 @@ public class HItemLibrary {
         Hephaestus.INSTANCE.getLogger().info("Loaded " + newUpgrades.size() + " upgrades.");
         items = newItems;
         upgrades = newUpgrades;
+        upgradeVersions = loading.upgradeVersions;
         itemSources = loading.itemSources;
         upgradeSources = loading.upgradeSources;
         TooltipCache.invalidate();
         save();
+        Hephaestus.INSTANCE.itemsReloaded();
     }
 
     public void save() {
@@ -223,6 +231,7 @@ public class HItemLibrary {
 
         private final Map<Identifier, HItem> items;
         private final Map<String, HItemUpgrade> upgrades;
+        private final Map<String, Integer> upgradeVersions = new HashMap<>();
         private final Map<File, Source<HItem>> itemSources = new HashMap<>();
         private final Map<File, Source<HItemUpgrade>> upgradeSources = new HashMap<>();
         /** How many items did not have to be loaded again. */
@@ -276,6 +285,7 @@ public class HItemLibrary {
                     Hephaestus.INSTANCE.getBlockLibrary().register(item, item.getBlockData());
                 }
             }
+            item.setVersion(Arrays.hashCode(source.digest()));
             items.put(item.getKey(), item);
             itemSources.put(file, source);
         }
@@ -293,6 +303,7 @@ public class HItemLibrary {
                 return;
             }
             upgrades.put(source.value().getId(), source.value());
+            upgradeVersions.put(source.value().getId(), Arrays.hashCode(source.digest()));
             upgradeSources.put(file, source);
         }
 

@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.text.MessageFormat;
 import java.util.Optional;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 // A HItemStack is an item in the world, and has various properties. It references a HItem, which is the base item and acts as a template for the item.
@@ -55,6 +56,15 @@ public class HItemStack {
     private static final List<Identifier> POWER = List.of(Identifier.withDefaultNamespace("advantage_physical"),
             Identifier.withDefaultNamespace("advantage_magical"));
 
+    private static final String VERSION = "version";
+    /** Raise this when stacks are built differently, so the ones that exist are built again. */
+    private static final int FORMAT = 1;
+    /** What only the item file decides about. The rest of a stack can come from players. */
+    private static final List<DataComponentType<?>> DEFINED = List.of(DataComponents.MAX_DAMAGE, DataComponents.MAX_STACK_SIZE,
+            DataComponents.UNBREAKABLE, DataComponents.FOOD, DataComponents.CONSUMABLE, DataComponents.USE_REMAINDER,
+            DataComponents.USE_COOLDOWN, DataComponents.EQUIPPABLE, DataComponents.TOOL, DataComponents.WEAPON, DataComponents.GLIDER,
+            DataComponents.DAMAGE_RESISTANT, DataComponents.ENCHANTMENT_GLINT_OVERRIDE, DataComponents.ITEM_MODEL, DataComponents.CUSTOM_MODEL_DATA);
+
     private HItem item;
     private int itemLevel = 0;
     private HRarity rarity = HRarity.COMMON;
@@ -65,12 +75,17 @@ public class HItemStack {
     private final List<HRolledUpgrade> upgrades = new ArrayList<>();
     private final List<OrbSocket> sockets = new ArrayList<>();
     private final Map<String, Double> rolledBaseAttributes = new HashMap<>();
+    /** Orbs whose upgrade is missing at the moment. They do nothing, but are not lost. */
+    private final CompoundTag unknownUpgrades = new CompoundTag();
+    /** Whether the stack was built completely from the current item file. */
+    private boolean current;
 
     private ItemStack stack;
 
     public HItemStack(HItem item) {
         this.item = item;
         stack = new ItemStack(item.getBaseItem());
+        current = true;
         initSockets();
         update();
     }
@@ -119,6 +134,58 @@ public class HItemStack {
     public static int requiredLevel(HItem item, ItemStack stack) {
         // Items without data have no level and no orbs
         return stack.has(DataComponents.CUSTOM_DATA) ? read(item, stack).getRequiredLevel() : 0;
+    }
+
+    /** Whether the item file changed since the stack was built. Cheap, and changes nothing. */
+    public static boolean isOutdated(HItem item, ItemStack stack) {
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (item == null || custom == null) {
+            return false;
+        }
+        CompoundTag data = custom.getUnsafe().getCompoundOrEmpty("hephaestus-data");
+        if (item.isVanilla() && data.isEmpty()) {
+            return false;
+        }
+        return data.getIntOr(VERSION, 0) != version(item, data.getIntOr("reinforcement", 0));
+    }
+
+    /**
+     * Builds a stack again from the current item file. It keeps everything that was rolled or earned: level, rarity,
+     * rolled values, orbs, reinforcement, names, wear and data of other plugins.
+     *
+     * @return a new stack, the old one stays as it is
+     */
+    public static ItemStack refreshed(HItem item, ItemStack old) {
+        HItemStack fresh = read(item, old);
+        fresh.current = true;
+        if (item.hasBaseAttributes()) {
+            item.rollBaseAttributes(fresh.itemLevel).forEach(fresh.rolledBaseAttributes::putIfAbsent);
+        }
+        if (fresh.stack.getItem() != item.getBaseItem()) {
+            fresh.stack.setItem(item.getBaseItem());
+        }
+        for (DataComponentType<?> type : DEFINED) {
+            fresh.reset(type);
+        }
+        fresh.update();
+        if (old.getDamageValue() > 0) {
+            if (fresh.stack.isDamageableItem()) {
+                fresh.stack.setDamageValue(Wear.scale(old.getDamageValue(), old.getMaxDamage(), fresh.stack.getMaxDamage()));
+            } else {
+                fresh.reset(DataComponents.DAMAGE);
+            }
+        }
+        return fresh.stack;
+    }
+
+    private <T> void reset(DataComponentType<T> type) {
+        stack.set(type, stack.getPrototype().get(type));
+    }
+
+    private static int version(HItem item, int reinforcement) {
+        RefiningConfig refining = Hephaestus.INSTANCE.getRefining().config();
+        int granted = item.getGrantedUpgradeId() == null ? 0 : item.getLibrary().getUpgradeVersion(item.getGrantedUpgradeId());
+        return Objects.hash(FORMAT, item.getVersion(), granted, refining.factor(reinforcement), refining.orbLimit(0, reinforcement));
     }
 
     public ItemStack getVanillaStack() {
@@ -768,6 +835,9 @@ public class HItemStack {
         if (reinforcement > 0) {
             data.putInt("reinforcement", reinforcement);
         }
+        if (current) {
+            data.putInt(VERSION, version(item, reinforcement));
+        }
         data.putString("playerAddedName", playerAddedName == null ? "" : playerAddedName);
         data.putString("playerAddedFlavourText", playerAddedFlavourText == null ? "" : playerAddedFlavourText);
         // Persist sockets
@@ -788,6 +858,7 @@ public class HItemStack {
     }
 
     private void saveUpgradesInTag(CompoundTag tag) {
+        unknownUpgrades.keySet().forEach(key -> tag.put(key, unknownUpgrades.get(key)));
         for (int i = 0; i < upgrades.size(); i++) {
             HRolledUpgrade upgrade = upgrades.get(i);
             String key = upgrade.getId() + "#" + i;
@@ -810,6 +881,7 @@ public class HItemStack {
                 upgrades.add(upgrade);
                 continue;
             }
+            unknownUpgrades.put(key, upgradeTag.get(key));
             item.getPlugin().getLogger().warning("Failed to load upgrade with key " + key + " for item " + item.getKey());
         }
     }

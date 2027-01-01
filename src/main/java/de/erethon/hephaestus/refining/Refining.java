@@ -27,6 +27,11 @@ public final class Refining {
         return config;
     }
 
+    /** Items for shards that do not exist, so nobody may pay for them. */
+    public List<String> missingShards() {
+        return config.shards().values().stream().filter(id -> plugin.getLibrary().get(id) == null).sorted().toList();
+    }
+
     /** Keeps the old rules if the file is not valid. */
     public boolean reload() {
         File file = new File(plugin.getDataFolder(), FILE);

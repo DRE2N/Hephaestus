@@ -1,5 +1,6 @@
 package de.erethon.hephaestus.jobs.crafting;
 
+import de.erethon.hephaestus.items.Materials;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -116,7 +117,7 @@ public class IngredientChoice {
 
         public static IngredientOption deserialize(ConfigurationSection section) {
             return new IngredientOption(
-                    section.getString("itemId"),
+                    Materials.ours(section.getString("itemId")),
                     section.getInt("tier"),
                     section.getInt("minLevel", 0)
             );

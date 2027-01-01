@@ -4,13 +4,16 @@ import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemUtil;
 import de.erethon.hephaestus.items.interactions.ItemInteractionSettings;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
+import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.BlastingRecipe;
 import org.bukkit.inventory.FurnaceRecipe;
@@ -80,7 +83,9 @@ public class ItemInteractionOverrideListener implements Listener {
                 return new RecipeChoice.MaterialChoice(material);
             }
         }
-        return new RecipeChoice.ExactChoice(item.createStack().getBukkitStack());
+        // By ID, as the data of the item changes with its file
+        String id = item.getKey().toString();
+        return RecipeChoice.predicateChoice(stack -> HItemUtil.matchesItemId(id, stack), item.createStack().getBukkitStack());
     }
 
     @EventHandler
@@ -89,10 +94,41 @@ public class ItemInteractionOverrideListener implements Listener {
         ItemStack material = event.getInventory().getSecondItem();
         RepairResult repairResult = createRepairResult(base, material);
         if (repairResult == null) {
+            if (base != null && material != null && (isNoMaterial(base) || isNoMaterial(material))) {
+                event.setResult(null);
+            }
             return;
         }
         event.setResult(repairResult.result());
         event.getInventory().setRepairCost(0);
+    }
+
+    /** Gear would lose its data here, and our materials would count as the items they are based on. */
+    private static boolean isNoMaterial(ItemStack stack) {
+        HItem item = Hephaestus.getItem(stack);
+        return item != null && !item.isVanillaMaterial();
+    }
+
+    @EventHandler
+    public void onResourcesReloaded(ServerResourcesReloadedEvent event) {
+        plugin.registerRecipes();
+    }
+
+    @EventHandler
+    public void onPrepareGrindstone(PrepareGrindstoneEvent event) {
+        for (ItemStack stack : event.getInventory().getContents()) {
+            if (stack != null && isNoMaterial(stack)) {
+                event.setResult(null);
+                return;
+            }
+        }
+    }
+
+    @EventHandler
+    public void onPrepareEnchant(PrepareItemEnchantEvent event) {
+        if (isNoMaterial(event.getItem())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler

@@ -10,6 +10,7 @@ import de.erethon.hephaestus.items.HItemLibrary;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.HRarity;
 import de.erethon.hephaestus.items.upgrades.HItemUpgrade;
+import de.erethon.hephaestus.repair.RepairStation;
 import de.erethon.hephaestus.utils.HUpgradeResult;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
@@ -319,7 +320,23 @@ public class HephaestusBootstrap implements PluginBootstrap {
                             .requires(s -> s.getSender().hasPermission("hephaestus.grindstone"))
                     )
                     .build(), "Create a grindstone from a smoker block.", List.of("gs"));
+
+            commands.register(Commands.literal("repairstation")
+                    .requires(s -> s.getSender().hasPermission("hephaestus.repairstation") && s.getSender() instanceof Player)
+                    .then(Commands.literal("set").executes(ctx -> setRepairStation((Player) ctx.getSource().getSender(), true)))
+                    .then(Commands.literal("remove").executes(ctx -> setRepairStation((Player) ctx.getSource().getSender(), false)))
+                    .build(), "Lets players repair their gear at a block.");
         });
+    }
+
+    private static int setRepairStation(Player player, boolean station) {
+        Block block = player.getTargetBlockExact(5);
+        if (block == null || !RepairStation.set(block, station)) {
+            player.sendRichMessage("<red>Look at a block that can store data, like a barrel, a decorated pot or a lectern.");
+            return -1;
+        }
+        player.sendRichMessage(station ? "<green>This block is a repair station now." : "<green>This block is no repair station anymore.");
+        return Command.SINGLE_SUCCESS;
     }
 
     @Override

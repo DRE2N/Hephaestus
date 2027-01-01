@@ -1,0 +1,21 @@
+# Materials that exist twice, as a Minecraft item and as one of ours. Players only ever get ours: what they already have
+# turns into ours one to one, and so does what furnaces and workbenches make.
+replace:
+  minecraft:iron_ingot: erethon:iron_ingot
+  minecraft:gold_ingot: erethon:gold_ingot
+  minecraft:copper_ingot: erethon:copper_ingot
+
+# Nobody can get these at the moment. Recipes that need them are hidden, and so is everything that is only made from
+# the results. Remove a line once there is a way to get the item.
+unobtainable:
+  - erethon:titanium_ingot
+  - erethon:adamantite_ingot
+  - erethon:mithril_ingot
+  - erethon:hardened_leather
+  - erethon:armored_leather
+  - erethon:shadowbeast_leather
+  - erethon:dragonscale_leather
+  - erethon:arcane_weave
+  - erethon:magic_weave
+  - erethon:eternal_weave
+  - erethon:star_alloy
