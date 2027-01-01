@@ -121,10 +121,10 @@ public class HAttributeModifyingUpgrade extends HItemUpgrade {
                         Object maxObj = rangeMap.get("max");
                         Object weightObj = rangeMap.get("weight");
 
-                        if (minObj instanceof Number && maxObj instanceof Number && weightObj instanceof Number) {
+                        if (minObj instanceof Number && maxObj instanceof Number && (weightObj == null || weightObj instanceof Number)) {
                             double min = ((Number) minObj).doubleValue();
                             double max = ((Number) maxObj).doubleValue();
-                            int weight = ((Number) weightObj).intValue();
+                            int weight = weightObj == null ? 1 : ((Number) weightObj).intValue(); // A single range needs none
 
                             if (weight > 0 && max >= min) {
                                 rangeWeights.put(new double[]{min, max}, weight);
