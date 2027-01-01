@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.auctionhouse.gui;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.auctionhouse.AuctionGoods;
 import de.erethon.hephaestus.auctionhouse.BuyOrder;
 import de.erethon.hephaestus.auctionhouse.SellOrder;
 import de.erethon.hephaestus.items.HItem;
@@ -16,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.List;
 
 /**
- * The orders for one item: what others sell in the upper two rows, what others want in the lower two.
+ * The orders for goods that are all the same: what others sell in the upper two rows, what others want in the lower two.
  */
 final class OffersMenu extends PaintedMenu {
 
@@ -98,7 +99,8 @@ final class OffersMenu extends PaintedMenu {
         ItemStack[] contents = player.getInventory().getStorageContents();
         for (int i = 0; i < contents.length; i++) {
             HItemStack stack = AuctionMenu.sellable(plugin, contents[i]);
-            if (stack != null && stack.getItem() == item) {
+            // A level or a name makes it a single piece, which buyers would not find here
+            if (stack != null && stack.getItem() == item && !AuctionGoods.isIndividual(stack)) {
                 int slot = i;
                 leadTo(() -> TradeMenu.sell(plugin, player, slot).at(price).open());
                 return;

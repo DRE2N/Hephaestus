@@ -24,7 +24,7 @@ import {
   createTheme
 } from '@mantine/core';
 import { Notifications, notifications } from '@mantine/notifications';
-import { Search, ShoppingCart, Store, UserRound } from 'lucide-react';
+import { Search, ShoppingCart, Store, Sword, UserRound } from 'lucide-react';
 
 type ItemInfo = {
   itemId: string;
@@ -33,6 +33,8 @@ type ItemInfo = {
   modelKey: string;
   iconUrl?: string | null;
   tags?: string[];
+  lore?: string[];
+  durability?: string;
 };
 
 type Order = {
@@ -42,7 +44,47 @@ type Order = {
   quantity: number;
   pricePerUnit: number;
   createdAt: string;
+  sellerUuid?: string;
+  individual?: boolean;
+  level?: number;
+  rarity?: string;
+  item?: ItemInfo;
 };
+
+type GearFilter = {
+  kind: string;
+  rarity: string;
+  sort: string;
+  minLevel: number | '';
+  maxLevel: number | '';
+  maxPrice: number | '';
+};
+
+const gearKinds = [
+  { value: '', label: 'All gear' },
+  { value: 'WEAPON', label: 'Weapons' },
+  { value: 'HEAD', label: 'Helmets' },
+  { value: 'CHEST', label: 'Chestplates' },
+  { value: 'LEGS', label: 'Leggings' },
+  { value: 'FEET', label: 'Boots' },
+  { value: 'JEWELRY', label: 'Jewelry' },
+  { value: 'ORB', label: 'Orbs' },
+  { value: 'TOOL', label: 'Tools' },
+  { value: 'OTHER', label: 'Other' }
+];
+
+const rarities = [
+  { value: '', label: 'All rarities' },
+  ...['Trash', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'].map((label) => ({ value: label.toUpperCase(), label })),
+  { value: 'MYTHIC', label: 'Mythical' }
+];
+
+const gearSorts = [
+  { value: 'CHEAPEST', label: 'Cheapest first' },
+  { value: 'DEAREST', label: 'Most expensive first' },
+  { value: 'LEVEL', label: 'Highest level first' },
+  { value: 'NEWEST', label: 'Newest first' }
+];
 
 type InventoryEntry = {
   source: 'bank' | 'character';
@@ -50,6 +92,7 @@ type InventoryEntry = {
   slot: number;
   quantity: number;
   item: ItemInfo;
+  individual?: boolean;
 };
 
 type CharacterSummary = {
@@ -135,6 +178,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
 
 function App() {
   const [authenticated, setAuthenticated] = useState(false);
+  const [playerId, setPlayerId] = useState<string | null>(null);
   const [items, setItems] = useState<ItemInfo[]>([]);
   const [orders, setOrders] = useState<{ sellOrders: Order[]; buyOrders: Order[] }>({ sellOrders: [], buyOrders: [] });
   const [ownOrders, setOwnOrders] = useState<{ sellOrders: Order[]; buyOrders: Order[] }>({ sellOrders: [], buyOrders: [] });
@@ -162,6 +206,7 @@ function App() {
   }, [authenticated]);
 
   async function refresh() {
+    api<{ playerId: string }>('/api/me').then((me) => setPlayerId(me.playerId)).catch(() => setPlayerId(null));
     const [market, mine, inv, collectables] = await Promise.all([
       api<ItemInfo[]>('/api/market/items'),
       api<{ sellOrders: Order[]; buyOrders: Order[] }>('/api/orders'),
@@ -257,7 +302,8 @@ function App() {
       <AppShell.Main>
         <Tabs defaultValue="market">
           <Tabs.List>
-            <Tabs.Tab value="market" leftSection={<Search size={16} />}>Market</Tabs.Tab>
+            <Tabs.Tab value="market" leftSection={<Search size={16} />}>Goods</Tabs.Tab>
+            <Tabs.Tab value="gear" leftSection={<Sword size={16} />}>Gear</Tabs.Tab>
             <Tabs.Tab value="sell" leftSection={<Store size={16} />}>Sell</Tabs.Tab>
             <Tabs.Tab value="orders" leftSection={<ShoppingCart size={16} />}>My Orders</Tabs.Tab>
             <Tabs.Tab value="collection">Collection</Tabs.Tab>
@@ -283,6 +329,10 @@ function App() {
             </Stack>
           </Tabs.Panel>
 
+          <Tabs.Panel value="gear" pt="md">
+            <Gear playerId={playerId} onBought={refresh} />
+          </Tabs.Panel>
+
           <Tabs.Panel value="sell" pt="md">
             <Stack gap="md">
             <Select
@@ -301,7 +351,7 @@ function App() {
               <Table.Tbody>
                 {selectedInventory.map((entry) => (
                   <Table.Tr key={`${entry.source}-${entry.characterId}-${entry.slot}`}>
-                    <Table.Td><Group><Icon item={entry.item} /><Text>{entry.item.itemId}</Text></Group></Table.Td>
+                    <Table.Td><Group><Icon item={entry.item} /><ItemText item={entry.item} /></Group></Table.Td>
                     <Table.Td>{entry.source === 'bank' ? 'Bank' : 'Character'}</Table.Td>
                     <Table.Td>{entry.slot}</Table.Td>
                     <Table.Td>{entry.quantity}</Table.Td>
@@ -343,8 +393,9 @@ function App() {
         </Stack>
       </Modal>
 
-      <Modal opened={!!sellEntry} onClose={() => setSellEntry(null)} title={sellEntry?.item.itemId}>
+      <Modal opened={!!sellEntry} onClose={() => setSellEntry(null)} title={sellEntry?.item.name ?? sellEntry?.item.itemId}>
         <Stack>
+          {sellEntry?.individual && <Text size="sm" c="dimmed">Listed as a single offer that shows exactly this item.</Text>}
           <NumberInput label="Quantity" min={1} max={sellEntry?.quantity ?? 1} value={sellQuantity} onChange={(value) => setSellQuantity(Number(value) || 1)} />
           <NumberInput label="Price per unit" min={1} value={sellPrice} onChange={(value) => setSellPrice(Number(value) || 1)} />
           <Button onClick={sell}>Create Sell Order</Button>
@@ -363,7 +414,7 @@ function Orders({ title, orders, type, onCancel }: { title: string; orders: Orde
         <Table.Tbody>
           {orders.map((order) => (
             <Table.Tr key={order.id}>
-              <Table.Td>{order.itemId}</Table.Td>
+              <Table.Td>{order.item ? <ItemText item={order.item} /> : order.itemId}</Table.Td>
               <Table.Td>{order.quantity}</Table.Td>
               <Table.Td>{order.pricePerUnit}</Table.Td>
               <Table.Td>{order.quantity * order.pricePerUnit}</Table.Td>
@@ -372,6 +423,100 @@ function Orders({ title, orders, type, onCancel }: { title: string; orders: Orde
           ))}
         </Table.Tbody>
       </Table>
+    </Stack>
+  );
+}
+
+function ItemText({ item }: { item: ItemInfo }) {
+  return (
+    <Stack gap={0}>
+      <Text fw={700}>{item.name}</Text>
+      {item.lore?.map((line, index) => <Text key={index} size="xs" c="dimmed">{line}</Text>)}
+      {item.durability && <Text size="xs" c="dimmed">Durability: {item.durability}</Text>}
+    </Stack>
+  );
+}
+
+function Gear({ playerId, onBought }: { playerId: string | null; onBought: () => Promise<void> }) {
+  const [filter, setFilter] = useState<GearFilter>({ kind: '', rarity: '', sort: 'CHEAPEST', minLevel: '', maxLevel: '', maxPrice: '' });
+  const [offers, setOffers] = useState<Order[]>([]);
+  const [chosen, setChosen] = useState<Order | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const [buying, setBuying] = useState(false);
+
+  async function load() {
+    const params = new URLSearchParams(Object.entries(filter).map(([key, value]) => [key, String(value)]));
+    return api<Order[]>(`/api/market/gear?${params}`);
+  }
+
+  useEffect(() => {
+    // Typing changes the filter faster than the answers arrive
+    let current = true;
+    const wait = setTimeout(() => {
+      load().then((found) => { if (current) setOffers(found); })
+        .catch((error) => notifications.show({ color: 'red', message: error instanceof Error ? error.message : 'Request failed' }));
+    }, 250);
+    return () => { current = false; clearTimeout(wait); };
+  }, [filter]);
+
+  async function buy() {
+    if (!chosen) return;
+    setBuying(true);
+    try {
+      await api('/api/market/buy', { method: 'POST', body: JSON.stringify({ orderId: chosen.id, quantity }) });
+      notifications.show({ color: 'green', message: 'Purchase completed. The item is in your collection.' });
+    } catch (error) {
+      notifications.show({ color: 'red', message: error instanceof Error ? error.message : 'Request failed' });
+    }
+    setBuying(false);
+    setChosen(null);
+    setOffers(await load().catch(() => []));
+    await onBought();
+  }
+
+  const number = (value: string | number) => (value === '' ? '' : Number(value) || '');
+
+  return (
+    <Stack>
+      <Group align="end">
+        <Select label="Type" data={gearKinds} value={filter.kind} allowDeselect={false} onChange={(value) => setFilter({ ...filter, kind: value ?? '' })} />
+        <Select label="Rarity" data={rarities} value={filter.rarity} allowDeselect={false} onChange={(value) => setFilter({ ...filter, rarity: value ?? '' })} />
+        <NumberInput label="Level from" w={110} min={0} max={1000} allowDecimal={false} value={filter.minLevel} onChange={(value) => setFilter({ ...filter, minLevel: number(value) })} />
+        <NumberInput label="Level to" w={110} min={0} max={1000} allowDecimal={false} value={filter.maxLevel} onChange={(value) => setFilter({ ...filter, maxLevel: number(value) })} />
+        <NumberInput label="Highest price" w={140} min={1} max={1000000} allowDecimal={false} value={filter.maxPrice} onChange={(value) => setFilter({ ...filter, maxPrice: number(value) })} />
+        <Select label="Sort" data={gearSorts} value={filter.sort} allowDeselect={false} onChange={(value) => setFilter({ ...filter, sort: value ?? 'CHEAPEST' })} />
+      </Group>
+      {offers.length === 0 && <Text c="dimmed">No gear matches these filters.</Text>}
+      <div className="itemGrid">
+        {offers.map((offer) => (
+          <Card key={offer.id}>
+            <Group wrap="nowrap" align="start">
+              {offer.item && <Icon item={offer.item} />}
+              <Stack gap={4}>
+                {offer.item ? <ItemText item={offer.item} /> : <Text fw={700}>{offer.itemId}</Text>}
+                <Group gap={4}>
+                  {!!offer.level && <Badge size="xs" variant="light">Level {offer.level}</Badge>}
+                  <Badge size="xs" variant="light">{rarities.find((rarity) => rarity.value === offer.rarity)?.label ?? offer.rarity}</Badge>
+                  {offer.quantity > 1 && <Badge size="xs" variant="light">{offer.quantity} available</Badge>}
+                </Group>
+                {offer.sellerUuid === playerId
+                  ? <Text size="sm" c="dimmed">{offer.pricePerUnit} Herone · Your own offer</Text>
+                  : <Button size="xs" onClick={() => { setChosen(offer); setQuantity(1); }}>Buy for {offer.pricePerUnit} Herone</Button>}
+              </Stack>
+            </Group>
+          </Card>
+        ))}
+      </div>
+      <Modal opened={!!chosen} onClose={() => setChosen(null)} title={chosen?.item?.name ?? chosen?.itemId}>
+        {chosen && (
+          <Stack>
+            {chosen.item && <ItemText item={chosen.item} />}
+            {chosen.quantity > 1 && <NumberInput label="Quantity" min={1} max={chosen.quantity} value={quantity} onChange={(value) => setQuantity(Number(value) || 1)} />}
+            <Text>Price: {chosen.pricePerUnit * quantity} Herone</Text>
+            <Button loading={buying} onClick={buy}>Buy</Button>
+          </Stack>
+        )}
+      </Modal>
     </Stack>
   );
 }

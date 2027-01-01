@@ -84,6 +84,11 @@ final class TradeMenu extends PaintedMenu {
         return this;
     }
 
+    TradeMenu amount(int quantity) {
+        this.quantity = Math.clamp(quantity, 1, limit);
+        return this;
+    }
+
     @Override
     public void open() {
         show("trade", text("sum", Component.text(quantity), Component.text(price), Component.text((long) quantity * price)), -1);
@@ -131,7 +136,8 @@ final class TradeMenu extends PaintedMenu {
         leadTo(this::open);
     }
 
-    private void confirm() {
+    /** Also works without the window. */
+    void confirm() {
         AuctionHouseManager auctionHouse = plugin.getAuctionHouseManager();
         switch (kind) {
             case BUY -> finish(auctionHouse.buy(player.getUniqueId(), orderId, quantity), null);

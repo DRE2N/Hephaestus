@@ -37,6 +37,21 @@ public interface AuctionHouseDao {
         """)
     void createSellOrdersIndex();
 
+    /** Orders from before this are neither goods nor single pieces until {@link GearSorting} has looked at them. */
+    @SqlUpdate("""
+        ALTER TABLE ah_sell_orders
+            ADD COLUMN IF NOT EXISTS individual BOOLEAN,
+            ADD COLUMN IF NOT EXISTS item_level INTEGER NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS rarity VARCHAR(32) NOT NULL DEFAULT 'COMMON'
+        """)
+    void addGearColumns();
+
+    @SqlUpdate("""
+        CREATE INDEX IF NOT EXISTS idx_sell_orders_gear
+        ON ah_sell_orders(price_per_unit) WHERE individual
+        """)
+    void createGearIndex();
+
     @SqlUpdate("""
         CREATE TABLE IF NOT EXISTS ah_buy_orders (
             id BIGSERIAL PRIMARY KEY,
@@ -109,8 +124,8 @@ public interface AuctionHouseDao {
 
     // Sell Orders
     @SqlUpdate("""
-        INSERT INTO ah_sell_orders (seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit)
-        VALUES (:sellerUuid, :itemId, :upgrades, :itemData, :quantity, :pricePerUnit)
+        INSERT INTO ah_sell_orders (seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit, individual, item_level, rarity)
+        VALUES (:sellerUuid, :itemId, :upgrades, :itemData, :quantity, :pricePerUnit, :individual, :itemLevel, :rarity)
         """)
     @GetGeneratedKeys("id")
     long createSellOrder(
@@ -119,13 +134,15 @@ public interface AuctionHouseDao {
             @Bind("upgrades") String upgrades,
             @Bind("itemData") byte[] itemData,
             @Bind("quantity") int quantity,
-            @Bind("pricePerUnit") int pricePerUnit
+            @Bind("pricePerUnit") int pricePerUnit,
+            @Bind("individual") boolean individual,
+            @Bind("itemLevel") int itemLevel,
+            @Bind("rarity") String rarity
     );
 
     @SqlQuery("""
-        SELECT id, seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit, created_at
-        FROM ah_sell_orders
-        WHERE item_id = :itemId AND upgrades = :upgrades
+        SELECT * FROM ah_sell_orders
+        WHERE item_id = :itemId AND upgrades = :upgrades AND individual = FALSE
         ORDER BY price_per_unit ASC, created_at ASC
         LIMIT 1
         """)
@@ -133,17 +150,15 @@ public interface AuctionHouseDao {
     Optional<SellOrder> getBestSellOrder(@Bind("itemId") String itemId, @Bind("upgrades") String upgrades);
 
     @SqlQuery("""
-        SELECT id, seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit, created_at
-        FROM ah_sell_orders
-        WHERE item_id = :itemId AND upgrades = :upgrades
+        SELECT * FROM ah_sell_orders
+        WHERE item_id = :itemId AND upgrades = :upgrades AND individual = FALSE
         ORDER BY price_per_unit ASC, created_at ASC
         """)
     @RegisterConstructorMapper(SellOrder.class)
     List<SellOrder> getSellOrders(@Bind("itemId") String itemId, @Bind("upgrades") String upgrades);
 
     @SqlQuery("""
-        SELECT id, seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit, created_at
-        FROM ah_sell_orders
+        SELECT * FROM ah_sell_orders
         WHERE id = :orderId
         """)
     @RegisterConstructorMapper(SellOrder.class)
@@ -157,8 +172,7 @@ public interface AuctionHouseDao {
     void updateSellOrderQuantity(@Bind("orderId") long orderId, @Bind("quantity") int quantity);
 
     @SqlQuery("""
-        SELECT id, seller_uuid, item_id, upgrades, item_data, quantity, price_per_unit, created_at
-        FROM ah_sell_orders
+        SELECT * FROM ah_sell_orders
         WHERE seller_uuid = :playerUuid
         ORDER BY created_at DESC
         """)
@@ -168,9 +182,46 @@ public interface AuctionHouseDao {
     @SqlQuery("""
         SELECT DISTINCT item_id
         FROM ah_sell_orders
+        WHERE individual = FALSE
         ORDER BY item_id
         """)
     List<String> getDistinctListedItemIds();
+
+    /** @param itemIds only counts if {@code anyItem} is false, and must never be empty */
+    @SqlQuery("""
+        SELECT * FROM ah_sell_orders
+        WHERE individual AND item_level BETWEEN :minLevel AND :maxLevel AND price_per_unit <= :maxPrice
+            AND (:rarity = '' OR rarity = :rarity) AND (:anyItem OR item_id IN (<itemIds>))
+        ORDER BY CASE WHEN :sort = 'CHEAPEST' THEN price_per_unit END ASC,
+            CASE WHEN :sort = 'DEAREST' THEN price_per_unit END DESC,
+            CASE WHEN :sort = 'LEVEL' THEN item_level END DESC,
+            created_at DESC, id DESC
+        LIMIT :limit
+        """)
+    @RegisterConstructorMapper(SellOrder.class)
+    List<SellOrder> getGear(@Bind("anyItem") boolean anyItem, @BindList("itemIds") List<String> itemIds,
+                            @Bind("minLevel") int minLevel, @Bind("maxLevel") int maxLevel, @Bind("rarity") String rarity,
+                            @Bind("maxPrice") int maxPrice, @Bind("sort") String sort, @Bind("limit") int limit);
+
+    // Sorting orders into goods and single pieces
+
+    record OrderKey(long id, String itemId, boolean unsorted) {
+    }
+
+    @SqlQuery("SELECT id, item_id, individual IS NULL AS unsorted FROM ah_sell_orders WHERE individual IS DISTINCT FROM TRUE ORDER BY id")
+    @RegisterConstructorMapper(OrderKey.class)
+    List<OrderKey> getOrdersThatAreNotGear();
+
+    @SqlUpdate("UPDATE ah_sell_orders SET individual = :individual, item_level = :itemLevel, rarity = :rarity WHERE id = :orderId")
+    void sortSellOrder(@Bind("orderId") long orderId, @Bind("individual") boolean individual,
+                       @Bind("itemLevel") int itemLevel, @Bind("rarity") String rarity);
+
+    @SqlQuery("SELECT DISTINCT item_id FROM ah_buy_orders")
+    List<String> getDistinctWantedItemIds();
+
+    @SqlQuery("SELECT * FROM ah_buy_orders WHERE item_id = :itemId ORDER BY id FOR UPDATE")
+    @RegisterConstructorMapper(BuyOrder.class)
+    List<BuyOrder> lockBuyOrders(@Bind("itemId") String itemId);
 
     // Buy Orders
     @SqlUpdate("""
@@ -283,7 +334,7 @@ public interface AuctionHouseDao {
 
     @SqlQuery("""
         SELECT * FROM ah_sell_orders
-        WHERE item_id = :itemId AND upgrades = :upgrades AND price_per_unit <= :price AND seller_uuid <> :buyer
+        WHERE item_id = :itemId AND upgrades = :upgrades AND individual = FALSE AND price_per_unit <= :price AND seller_uuid <> :buyer
         ORDER BY price_per_unit ASC, created_at ASC
         LIMIT 1 FOR UPDATE
         """)
@@ -309,7 +360,7 @@ public interface AuctionHouseDao {
 
     @SqlQuery("""
         SELECT * FROM ah_sell_orders
-        WHERE item_id = :itemId
+        WHERE item_id = :itemId AND individual = FALSE
         ORDER BY price_per_unit ASC, created_at ASC
         """)
     @RegisterConstructorMapper(SellOrder.class)

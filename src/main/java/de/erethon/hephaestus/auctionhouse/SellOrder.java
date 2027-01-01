@@ -1,5 +1,7 @@
 package de.erethon.hephaestus.auctionhouse;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.sql.Timestamp;
 import java.util.UUID;
 
@@ -15,10 +17,18 @@ public record SellOrder(
         byte[] itemData,
         int quantity,
         int pricePerUnit,
-        Timestamp createdAt
+        Timestamp createdAt,
+        /** A single piece that differs from others with its ID. Null until {@link GearSorting} has looked at it. */
+        @Nullable Boolean individual,
+        int itemLevel,
+        String rarity
 ) {
     public long getTotalPrice() {
         return (long) quantity * pricePerUnit;
+    }
+
+    public boolean isGear() {
+        return Boolean.TRUE.equals(individual);
     }
 }
 

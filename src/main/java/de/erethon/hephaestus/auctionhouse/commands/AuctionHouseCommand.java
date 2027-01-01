@@ -5,9 +5,11 @@ import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.BuyOrder;
 import de.erethon.hephaestus.auctionhouse.CollectableItem;
 import de.erethon.hephaestus.auctionhouse.SellOrder;
+import de.erethon.hephaestus.auctionhouse.gui.AuctionForm;
 import de.erethon.hephaestus.auctionhouse.gui.AuctionMenu;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.rhea.Rhea;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -46,14 +48,22 @@ public class AuctionHouseCommand extends Command {
                 return true;
             }
             // Console opened for a player - open with collection access
-            new AuctionMenu(plugin, player, true).open();
+            open(player, true);
             return true;
         }
         else {
             // Player opened for self - open without collection access
-            new AuctionMenu(plugin, p, false).open();
+            open(p, false);
         }
         return true;
+    }
+
+    private void open(Player player, boolean atTradingPost) {
+        if (Rhea.isPainted(player)) {
+            new AuctionMenu(plugin, player, atTradingPost).open();
+        } else {
+            new AuctionForm(plugin, player, atTradingPost).open();
+        }
     }
 }
 

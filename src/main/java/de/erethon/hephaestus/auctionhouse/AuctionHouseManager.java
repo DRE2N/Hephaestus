@@ -1,6 +1,7 @@
 package de.erethon.hephaestus.auctionhouse;
 
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.utils.Payments;
 import de.erethon.hephaestus.utils.UnknownOutcomeException;
@@ -16,12 +17,15 @@ import java.util.logging.Level;
 
 /**
  * The auction house, similar to GW2's Trading Post. Buyers pay up front; goods, earnings and refunds wait in
- * the collection of their owner. Orders match at the price of the one that was there first.
+ * the collection of their owner. Orders match at the price of the one that was there first. Gear has no orders to
+ * buy: every piece is listed by itself, see {@link AuctionGoods#isIndividual}.
  */
 public class AuctionHouseManager {
 
     public static final int MAX_PRICE = 1_000_000;
     public static final int MAX_QUANTITY = 9_999;
+    /** How many pieces of gear one search shows. */
+    private static final int MAX_GEAR = 180;
 
     private final Hephaestus plugin;
     private final AuctionHouseDatabaseManager databaseManager;
@@ -41,6 +45,7 @@ public class AuctionHouseManager {
         FUNDS("Insufficient funds"),
         NO_ECONOMY("Economy service is not available"),
         INVALID("Invalid quantity or price"),
+        GEAR("Gear is only sold piece by piece"),
         /** Goods and money must stay where they are, or there could be twice as many. */
         UNKNOWN("The connection was lost during the trade. Please check your orders and your collection");
 
@@ -73,7 +78,7 @@ public class AuctionHouseManager {
             return done(Outcome.INVALID);
         }
         return databaseManager.sell(player, stack.getItem().getKey().toString(), serializeUpgrades(stack),
-                        serializeItemStack(stack), quantity, pricePerUnit)
+                        serializeItemStack(stack), quantity, pricePerUnit, AuctionGoods.traits(stack))
                 .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.SOLD, order.orElse(-1L)))
                 .exceptionally(error -> unknown(player, quantity + "x " + stack.getItem().getKey() + ", item data " + encode(stack.getBukkitStack()) + ",", error));
     }
@@ -82,6 +87,10 @@ public class AuctionHouseManager {
     public CompletableFuture<OrderResult> createBuyOrder(UUID player, String itemId, int quantity, int pricePerUnit) {
         if (quantity < 1 || quantity > MAX_QUANTITY || pricePerUnit < 1 || pricePerUnit > MAX_PRICE) {
             return done(Outcome.INVALID);
+        }
+        HItem item = plugin.getLibrary().get(itemId);
+        if (item != null && AuctionGoods.isGear(item)) {
+            return done(Outcome.GEAR);
         }
         return paid(player, (long) quantity * pricePerUnit, itemId, quantity, () -> databaseManager.order(player, itemId, "", quantity, pricePerUnit)
                 .thenApply(order -> OrderResult.of(order.isPresent() ? Outcome.LISTED : Outcome.BOUGHT, order.orElse(-1L))));
@@ -107,7 +116,7 @@ public class AuctionHouseManager {
         });
     }
 
-    /** Buys from the cheapest sell order, at most as much as it has. */
+    /** Buys from the cheapest sell order, at most as much as it has. Never gear, as nobody would know which piece they get. */
     public CompletableFuture<OrderResult> instantBuy(UUID player, String itemId, String upgrades, int quantity) {
         return databaseManager.getBestSellOrder(itemId, upgrades).thenCompose(order -> order
                 .map(best -> buy(player, best.id(), Math.min(quantity, best.quantity())))
@@ -212,7 +221,49 @@ public class AuctionHouseManager {
 
     /* Orders */
 
-    /** All sell orders of an item, whatever upgrades it carries, cheapest first. */
+    /** The gear that fits the filter, at most {@value MAX_GEAR} pieces. */
+    public CompletableFuture<List<SellOrder>> getGear(GearFilter filter) {
+        List<String> itemIds = filter.kind() == null ? List.of() : plugin.getLibrary().getItems().stream()
+                .filter(item -> AuctionGoods.kind(item) == filter.kind()).map(item -> item.getKey().toString()).toList();
+        return databaseManager.getGear(filter, filter.kind() == null, itemIds, MAX_GEAR);
+    }
+
+    /**
+     * Turns sell orders for gear into single listings and refunds the buy orders for it. Call it once the items are
+     * loaded. Does nothing the second time.
+     */
+    public void sortGear() {
+        databaseManager.sortGear(new GearSorting.Goods() {
+            @Override
+            public AuctionGoods.Traits read(SellOrder order) {
+                return AuctionGoods.traits(plugin, order);
+            }
+
+            @Override
+            public boolean isGear(String itemId) {
+                HItem item = plugin.getLibrary().get(itemId);
+                return item != null && AuctionGoods.isGear(item);
+            }
+        }).whenComplete((report, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.SEVERE, "Could not sort the gear in the auction house. Old sell orders stay hidden until the next start", error);
+                return;
+            }
+            for (BuyOrder order : report.refunded()) {
+                plugin.getLogger().info("Buy order " + order.id() + " of " + order.buyerUuid() + " for " + order.quantity() + "x " + order.itemId()
+                        + " cancelled, as gear is sold by the piece. " + order.getTotalPrice() + " herone are in their collection");
+            }
+            for (long id : report.unreadable()) {
+                plugin.getLogger().warning("The item of sell order " + id + " cannot be read. Nobody can buy it, but its owner can cancel it");
+            }
+            if (report.listings() + report.goods() + report.refunded().size() > 0) {
+                plugin.getLogger().info("Auction house: " + report.listings() + " sell orders are single listings now, " + report.goods()
+                        + " stay ordinary goods, " + report.refunded().size() + " buy orders for gear were refunded");
+            }
+        });
+    }
+
+    /** All sell orders of an item that is always the same, cheapest first. */
     public CompletableFuture<List<SellOrder>> getListings(String itemId) {
         return databaseManager.getListings(itemId);
     }

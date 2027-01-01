@@ -11,11 +11,19 @@ import de.erethon.hecate.Hecate;
 import de.erethon.hecate.web.WebAccountService;
 import de.erethon.hecate.web.WebInventoryService;
 import de.erethon.hephaestus.Hephaestus;
+import de.erethon.hephaestus.auctionhouse.AuctionGoods;
 import de.erethon.hephaestus.auctionhouse.AuctionHouseManager;
 import de.erethon.hephaestus.auctionhouse.BuyOrder;
+import de.erethon.hephaestus.auctionhouse.GearFilter;
 import de.erethon.hephaestus.auctionhouse.SellOrder;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
+import de.erethon.hephaestus.items.HRarity;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemLore;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.translation.GlobalTranslator;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -35,6 +43,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -173,6 +182,15 @@ public class WebAuctionHouseServer {
                         "buyOrders", plugin.getAuctionHouseManager().getBuyOrders(itemId, upgrades).join().stream().map(this::buyOrderDto).toList()
                 ));
             });
+            case "/api/market/gear" -> requireMethod(exchange, "GET", () -> sendJson(exchange, 200,
+                    plugin.getAuctionHouseManager().getGear(gearFilter(query(exchange))).join().stream().map(this::sellOrderDto).toList()));
+            case "/api/market/buy" -> requireAuth(exchange, playerId -> {
+                JsonObject body = readJson(exchange);
+                long orderId = body.get("orderId").getAsLong();
+                int quantity = body.has("quantity") ? body.get("quantity").getAsInt() : 1;
+                finishPurchase(exchange, playerId + " buys " + quantity + " of sell order " + orderId + " on the web market",
+                        plugin.getAuctionHouseManager().buy(playerId, orderId, quantity));
+            });
             case "/api/orders" -> requireAuth(exchange, playerId -> sendJson(exchange, 200, Map.of(
                     "sellOrders", plugin.getAuctionHouseManager().getPlayerSellOrders(playerId).join().stream().map(this::sellOrderDto).toList(),
                     "buyOrders", plugin.getAuctionHouseManager().getPlayerBuyOrders(playerId).join().stream().map(this::buyOrderDto).toList()
@@ -216,10 +234,14 @@ public class WebAuctionHouseServer {
 
     private void handleInstantBuy(HttpExchange exchange, UUID playerId, String itemId, String upgrades, int quantity) throws IOException {
         // Charges the player itself
-        var purchase = plugin.getAuctionHouseManager().instantBuy(playerId, itemId, upgrades, quantity);
-        plugin.getPendingTrades().add(() -> playerId + " buys " + quantity + "x " + itemId + " on the web market", purchase, (result, error) -> {
+        finishPurchase(exchange, playerId + " buys " + quantity + "x " + itemId + " on the web market",
+                plugin.getAuctionHouseManager().instantBuy(playerId, itemId, upgrades, quantity));
+    }
+
+    private void finishPurchase(HttpExchange exchange, String what, CompletableFuture<AuctionHouseManager.OrderResult> purchase) throws IOException {
+        plugin.getPendingTrades().add(() -> what, purchase, (result, error) -> {
         });
-        var result = purchase.join();
+        AuctionHouseManager.OrderResult result = purchase.join();
         sendJson(exchange, result.success() ? 200 : 409, result);
     }
 
@@ -344,7 +366,12 @@ public class WebAuctionHouseServer {
         HItemStack stack = item.stack() == null ? null : plugin.getLibrary().get(item.stack());
         HItem hItem = stack != null ? stack.getItem() : plugin.getLibrary().get(item.itemId());
         if (hItem != null) {
-            dto.put("item", itemDto(hItem));
+            Map<String, Object> details = itemDto(hItem);
+            dto.put("item", details);
+            if (stack != null) {
+                describe(details, stack);
+                dto.put("individual", AuctionGoods.isIndividual(stack));
+            }
         } else {
             dto.put("item", Map.of("itemId", item.itemId(), "name", item.itemId()));
         }
@@ -364,15 +391,67 @@ public class WebAuctionHouseServer {
     }
 
     private Map<String, Object> sellOrderDto(SellOrder order) {
-        return Map.of(
-                "id", order.id(),
-                "sellerUuid", order.sellerUuid().toString(),
-                "itemId", order.itemId(),
-                "upgrades", order.upgrades(),
-                "quantity", order.quantity(),
-                "pricePerUnit", order.pricePerUnit(),
-                "createdAt", order.createdAt().toInstant().toString()
-        );
+        Map<String, Object> dto = new HashMap<>();
+        dto.put("id", order.id());
+        dto.put("sellerUuid", order.sellerUuid().toString());
+        dto.put("itemId", order.itemId());
+        dto.put("upgrades", order.upgrades());
+        dto.put("quantity", order.quantity());
+        dto.put("pricePerUnit", order.pricePerUnit());
+        dto.put("createdAt", order.createdAt().toInstant().toString());
+        dto.put("individual", order.isGear());
+        if (order.isGear()) {
+            dto.put("level", order.itemLevel());
+            dto.put("rarity", order.rarity());
+            HItem item = plugin.getLibrary().get(order.itemId());
+            if (item != null) {
+                Map<String, Object> details = itemDto(item);
+                dto.put("item", details);
+                dto.put("kind", AuctionGoods.kind(item).name());
+                try {
+                    HItemStack stack = plugin.getLibrary().get(org.bukkit.inventory.ItemStack.deserializeBytes(order.itemData()));
+                    if (stack != null && stack.getItem() != null) {
+                        describe(details, stack);
+                    }
+                } catch (RuntimeException unreadable) {
+                    plugin.getLogger().log(Level.WARNING, "Could not read the item of sell order " + order.id(), unreadable);
+                }
+            }
+        }
+        return dto;
+    }
+
+    /** Adds what makes this item different from others of its kind. */
+    private static void describe(Map<String, Object> details, HItemStack stack) {
+        org.bukkit.inventory.ItemStack item = stack.getBukkitStack();
+        ItemLore lore = item.getData(DataComponentTypes.LORE);
+        details.put("name", plain(item.effectiveName()));
+        details.put("lore", lore == null ? List.of() : lore.lines().stream().map(WebAuctionHouseServer::plain).filter(line -> !line.isBlank()).toList());
+        Integer wear = item.getData(DataComponentTypes.DAMAGE);
+        Integer durability = item.getData(DataComponentTypes.MAX_DAMAGE);
+        if (wear != null && durability != null) {
+            details.put("durability", durability - wear + " / " + durability);
+        }
+    }
+
+    private static String plain(Component text) {
+        return PlainTextComponentSerializer.plainText().serialize(GlobalTranslator.render(text, Locale.US));
+    }
+
+    private static GearFilter gearFilter(Map<String, String> query) {
+        return new GearFilter(choice(AuctionGoods.Kind.class, query.get("kind")),
+                number(query.get("minLevel"), 0), number(query.get("maxLevel"), Integer.MAX_VALUE),
+                choice(HRarity.class, query.get("rarity")),
+                number(query.get("maxPrice"), AuctionHouseManager.MAX_PRICE),
+                Optional.ofNullable(choice(GearFilter.Sort.class, query.get("sort"))).orElse(GearFilter.Sort.CHEAPEST));
+    }
+
+    private static <E extends Enum<E>> E choice(Class<E> type, String name) {
+        return name == null || name.isBlank() ? null : Enum.valueOf(type, name.toUpperCase(Locale.ROOT));
+    }
+
+    private static int number(String text, int otherwise) {
+        return text == null || text.isBlank() ? otherwise : Integer.parseInt(text);
     }
 
     private Map<String, Object> buyOrderDto(BuyOrder order) {

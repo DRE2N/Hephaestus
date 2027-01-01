@@ -38,6 +38,8 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
                     AuctionHouseDao dao = handle.attach(AuctionHouseDao.class);
                     dao.createSellOrdersTable();
                     dao.createSellOrdersIndex();
+                    dao.addGearColumns();
+                    dao.createGearIndex();
                     dao.createBuyOrdersTable();
                     dao.createBuyOrdersIndex();
                     dao.createCollectableItemsTable();
@@ -144,6 +146,20 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
         return queryAsync(handle -> handle.attach(AuctionHouseDao.class).getListings(itemId));
     }
 
+    public CompletableFuture<List<SellOrder>> getGear(GearFilter filter, boolean anyItem, List<String> itemIds, int limit) {
+        if (!anyItem && itemIds.isEmpty()) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        return queryAsync(handle -> handle.attach(AuctionHouseDao.class).getGear(anyItem, anyItem ? List.of("") : itemIds,
+                filter.minLevel(), filter.maxLevel(), filter.rarity() == null ? "" : filter.rarity().name(),
+                filter.maxPrice(), filter.sort().name(), limit));
+    }
+
+    /** Can run again at any time, it only touches what is not where it belongs. */
+    CompletableFuture<GearSorting.Report> sortGear(GearSorting.Goods goods) {
+        return trades.trade(dao -> GearSorting.run(dao, goods));
+    }
+
     // Trades: each one is a single transaction, and an error means that nothing changed
 
     private final TradeLedger trades = new TradeLedger(new TradeLedger.Database() {
@@ -155,27 +171,30 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
 
     /** Moves items from a sell order to the buyer and their price to the seller, or changes nothing if they are gone. */
     CompletableFuture<Boolean> takeFromSellOrder(long orderId, UUID buyer, int quantity) {
-        return trades.trade(dao -> {
-            Optional<SellOrder> order = dao.lockSellOrder(orderId);
-            if (order.isEmpty() || order.get().quantity() < quantity) {
-                return false;
-            }
-            take(dao, order.get(), buyer, quantity);
-            return true;
-        });
+        return trades.trade(dao -> take(dao, orderId, buyer, quantity));
+    }
+
+    static boolean take(AuctionHouseDao dao, long orderId, UUID buyer, int quantity) {
+        Optional<SellOrder> order = dao.lockSellOrder(orderId);
+        if (order.isEmpty() || order.get().quantity() < quantity) {
+            return false;
+        }
+        take(dao, order.get(), buyer, quantity);
+        return true;
     }
 
     /**
-     * Sells to the buy orders that pay enough, best first, and lists what is left.
+     * Sells to the buy orders that pay enough, best first, and lists what is left. Gear is only listed.
      *
      * @return the new order, or empty if everything was sold
      */
-    CompletableFuture<Optional<Long>> sell(UUID seller, String itemId, String upgrades, byte[] itemData, int quantity, int price) {
+    CompletableFuture<Optional<Long>> sell(UUID seller, String itemId, String upgrades, byte[] itemData, int quantity, int price,
+                                           AuctionGoods.Traits traits) {
         return trades.trade(dao -> {
             int left = quantity;
             long earned = 0;
             Optional<BuyOrder> best;
-            while (left > 0 && (best = dao.lockHighestBuyOrder(itemId, upgrades, price, seller)).isPresent()) {
+            while (!traits.individual() && left > 0 && (best = dao.lockHighestBuyOrder(itemId, upgrades, price, seller)).isPresent()) {
                 BuyOrder order = best.get();
                 int sold = Math.min(left, order.quantity());
                 dao.addCollectableItem(order.buyerUuid(), itemId, upgrades, itemData, sold);
@@ -191,7 +210,8 @@ public class AuctionHouseDatabaseManager extends EDatabaseManager {
                 dao.addCollectableMoney(seller, earned);
             }
             return left == 0 ? Optional.<Long>empty()
-                    : Optional.of(dao.createSellOrder(seller, itemId, upgrades, itemData, left, price));
+                    : Optional.of(dao.createSellOrder(seller, itemId, upgrades, itemData, left, price,
+                            traits.individual(), traits.level(), traits.rarity().name()));
         });
     }
 

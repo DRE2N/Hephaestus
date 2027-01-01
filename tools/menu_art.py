@@ -31,10 +31,20 @@ def start():
 
 def market():
     image = start()
-    for column in (2, 3, 4, 5, 8):
+    for column in (2, 3, 4, 5, 7, 8):
         art.key(image, *art.at(column, 0))
     art.rows(image, art.at(0, 1)[1], 4, SELLING)
     art.key(image, *art.at(4, 5))
+    return finish(image)
+
+
+def gear():
+    image = start()
+    for column in (2, 3, 4, 5, 7):
+        art.key(image, *art.at(column, 0))
+    art.rows(image, art.at(0, 1)[1], 4, SELLING)
+    for column in (1, 2, 3, 4, 5, 6):
+        art.key(image, *art.at(column, 5))
     return finish(image)
 
 
@@ -155,6 +165,8 @@ def main():
     for name, image in benches.items():
         save_panel(ASSETS, "hephaestus", name, image)
     panels |= benches
+    panels["gear"] = gear()
+    save_panel(ASSETS, "hephaestus", "gear", panels["gear"], marker)
     for name in STEPS:
         icons[name] = art.icon(name)
         save_icon(ASSETS, "hephaestus", f"menu/{name}", icons[name])
@@ -167,6 +179,9 @@ def main():
         placed = {
             "market": {(2, 0): icons["browse"], (3, 0): icons["sell"], (4, 0): icons["orders"], (5, 0): icons["collection"],
                        (8, 0): icons["filter"], (0, 5): item("crafting/previous"), (4, 5): item("crafting/unknown"), (8, 5): item("crafting/next")},
+            "gear": {(2, 0): icons["browse"], (3, 0): icons["sell"], (4, 0): icons["orders"], (5, 0): icons["collection"], (7, 0): icons["swap"],
+                     (1, 5): icons["filter"], (2, 5): icons["step"], (3, 5): icons["filter"], (4, 5): item("crafting/unknown"),
+                     (5, 5): icons["coin"], (6, 5): icons["orders"]},
             "shop": {(4, 5): icons["coin"]},
             "offers": {(2, 5): icons["orders"], (6, 5): icons["sell"], (0, 3): icons["coin"], (1, 3): icons["coin"]},
             "trade": {(1, 3): minus, (2, 3): stack, (3, 3): plus, (5, 3): minus, (6, 3): icons["coin"], (7, 3): plus, (4, 5): icons["confirm"]},
@@ -177,7 +192,7 @@ def main():
         sheet = Image.new("RGBA", ((art.W * art.S + 20) * len(panels), art.H * art.S))
         for index, (name, image) in enumerate(panels.items()):
             preview = image.convert("RGBA")
-            if name == "market":
+            if name in ("market", "gear"):
                 x, y = art.at(2, 0)
                 preview.alpha_composite(marker, (art.px(x - 3), art.px(y - 3)))
             for cell, icon in {(0, 0): back, **placed[name]}.items():
