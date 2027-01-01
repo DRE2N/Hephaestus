@@ -85,9 +85,11 @@ public class ShopManager {
     }
 
     /**
-     * Decreases the player's remaining stock for an item.
+     * Decreases the player's remaining stock for an item, unless less than the amount is left.
+     *
+     * @return -1 if it was taken, otherwise what is left
      */
-    public CompletableFuture<Void> decreasePlayerStock(UUID playerUuid, String shopId, String itemId, int amount) {
+    public CompletableFuture<Integer> decreasePlayerStock(UUID playerUuid, String shopId, String itemId, int amount) {
         return databaseManager.decreasePlayerStock(playerUuid, shopId, itemId, amount);
     }
 

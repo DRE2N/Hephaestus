@@ -38,6 +38,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.PlayerInventory;
@@ -329,6 +330,11 @@ public class HListener implements Listener {
         return inventory instanceof PlayerInventory
                 || inventory != null && (inventory.getHolder(false) instanceof BlockInventoryHolder
                 || inventory.getHolder(false) instanceof DoubleChest);
+    }
+
+    @EventHandler
+    private void onQuit(PlayerQuitEvent event) {
+        Grindstone.forget(event.getPlayer().getUniqueId());
     }
 
     /** Reading an item also brings its data up to date. */

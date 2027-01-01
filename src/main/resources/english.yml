@@ -447,3 +447,20 @@ testgear:
     iron: "Iron"
     steel: "Steel"
     best: "Steel +5, best orbs"
+
+# Gear that does not fit the character, and combat mode
+equipment:
+  cannot_equip: "You cannot equip this item!"
+  cannot_use: "You cannot use this item!"
+  level: "You need to be character level {0} to equip this item!"
+  discipline: "Your archetype or discipline cannot use this item!"
+  no_weapon: "Hold a weapon of your discipline to enter combat mode."
+
+grindstone:
+  confirm: "Remove all orbs from this item? Right-click again to confirm."
+  cost: "Cost: {0} per orb. Orb back: {1}%, shard: {2}%"
+  no_orbs: "This item has no orbs."
+  payment_failed: "The payment failed. Nothing was removed."
+  keep_in_hand: "Keep the item in your hand. You got your money back."
+  no_money: "You do not have enough money to remove more orbs."
+  removed: "Orbs removed: {0}. Orbs back: {1}, shards: {2}. Paid: {3}."

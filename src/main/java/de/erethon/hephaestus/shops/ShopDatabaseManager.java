@@ -82,10 +82,19 @@ public class ShopDatabaseManager extends EDatabaseManager {
         });
     }
 
-    public CompletableFuture<Void> decreasePlayerStock(UUID playerUuid, String shopId, String itemId, int amount) {
-        return executeAsync(handle -> {
+    /**
+     * Takes the amount from what is left for the player, unless that is too little. The menu that asked may show
+     * an older stock than the database has.
+     *
+     * @return -1 if it was taken, otherwise what is left
+     */
+    public CompletableFuture<Integer> decreasePlayerStock(UUID playerUuid, String shopId, String itemId, int amount) {
+        return queryAsync(handle -> {
             ShopDao dao = handle.attach(ShopDao.class);
-            dao.decreasePlayerStock(playerUuid, shopId, itemId, amount);
+            if (dao.decreasePlayerStock(playerUuid, shopId, itemId, amount) > 0) {
+                return -1;
+            }
+            return dao.getPlayerStock(playerUuid, shopId, itemId).orElse(0);
         });
     }
 

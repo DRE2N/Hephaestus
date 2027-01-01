@@ -447,3 +447,20 @@ testgear:
     iron: "Eisen"
     steel: "Stahl"
     best: "Stahl +5, beste Orbs"
+
+# Ausrüstung, die nicht zum Charakter passt, und der Kampfmodus
+equipment:
+  cannot_equip: "Du kannst diesen Gegenstand nicht anlegen!"
+  cannot_use: "Du kannst diesen Gegenstand nicht benutzen!"
+  level: "Du brauchst Charakterstufe {0}, um diesen Gegenstand anzulegen!"
+  discipline: "Deine Klasse oder Disziplin kann diesen Gegenstand nicht benutzen!"
+  no_weapon: "Nimm eine Waffe deiner Disziplin in die Hand, um in den Kampfmodus zu wechseln."
+
+grindstone:
+  confirm: "Alle Orbs aus diesem Gegenstand entfernen? Rechtsklicke zum Bestätigen noch einmal."
+  cost: "Kosten: {0} pro Orb. Orb zurück: {1} %, Splitter: {2} %"
+  no_orbs: "In diesem Gegenstand stecken keine Orbs."
+  payment_failed: "Die Zahlung ist fehlgeschlagen. Es wurde nichts entfernt."
+  keep_in_hand: "Behalte den Gegenstand in der Hand. Du hast dein Geld zurückbekommen."
+  no_money: "Dein Geld reicht nicht, um weitere Orbs zu entfernen."
+  removed: "Orbs entfernt: {0}. Orbs zurück: {1}, Splitter: {2}. Bezahlt: {3}."

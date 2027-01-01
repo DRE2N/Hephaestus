@@ -26,7 +26,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -56,6 +55,8 @@ public class WebAuctionHouseServer {
     /** How long the page waits for a sale. The sale itself goes on after that. */
     private static final int SELL_SECONDS = 20;
     private static final String PLAYING_MESSAGE = "Leave the game to sell from your characters here.";
+    /** Requests are a few fields each. Without a limit the server would keep whatever a client sends. */
+    private static final int MAX_BODY_BYTES = 16 * 1024;
 
     private final Hephaestus plugin;
     private final WebAccountService accountService;
@@ -463,9 +464,14 @@ public class WebAuctionHouseServer {
     }
 
     private JsonObject readJson(HttpExchange exchange) throws IOException {
-        try (InputStreamReader reader = new InputStreamReader(exchange.getRequestBody(), StandardCharsets.UTF_8)) {
-            return JsonParser.parseReader(reader).getAsJsonObject();
+        byte[] body;
+        try (var input = exchange.getRequestBody()) {
+            body = input.readNBytes(MAX_BODY_BYTES + 1);
         }
+        if (body.length > MAX_BODY_BYTES) {
+            throw new IllegalArgumentException("Request too large");
+        }
+        return JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
     private static String requiredString(JsonObject object, String key) {

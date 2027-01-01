@@ -504,7 +504,7 @@ public class HItemStack {
         List<net.minecraft.network.chat.Component> lore = new ArrayList<>();
         if (itemLevel != 0) {
             Component verticalLine = Component.text(" | ", NamedTextColor.DARK_GRAY);
-            Component header = Component.text("Level " + itemLevel, NamedTextColor.GOLD).append(verticalLine)
+            Component header = Component.translatable("hephaestus.tooltip.level", NamedTextColor.GOLD, Component.text(itemLevel)).append(verticalLine)
                     .append(Component.translatable("hephaestus.item." + id + ".category", TextColor.color(124, 124, 124)))
                     .append(verticalLine)
                     .append(Component.translatable(rarity.getTranslationKey(), rarity.getColor()));
@@ -701,18 +701,18 @@ public class HItemStack {
             } catch (Exception ignored) {
             }
         }
-        maxUpgrades = data.getInt("maxUpgrades").get();
+        // Data written by an older version or by hand can lack entries or hold another type. The item keeps what it has then
+        maxUpgrades = data.getIntOr("maxUpgrades", maxUpgrades);
         reinforcement = data.getIntOr("reinforcement", 0);
-        String n = data.getString("playerAddedName").get();
-        if (n != null) playerAddedName = n;
-        String f = data.getString("playerAddedFlavourText").get();
-        if (f != null) playerAddedFlavourText = f;
+        playerAddedName = data.getString("playerAddedName").orElse(playerAddedName);
+        playerAddedFlavourText = data.getString("playerAddedFlavourText").orElse(playerAddedFlavourText);
         // Load socket pattern if present
-        if (data.contains("sockets")) {
+        Optional<ListTag> socketList = data.getList("sockets");
+        if (socketList.isPresent()) {
             sockets.clear();
-            ListTag list = data.getList("sockets").get();
+            ListTag list = socketList.get();
             for (int i = 0; i < list.size(); i++) {
-                String col = list.getString(i).get();
+                String col = list.getString(i).orElse(null);
                 OrbColor oc = OrbColor.fromString(col);
                 if (oc != null) sockets.add(new OrbSocket(oc));
             }

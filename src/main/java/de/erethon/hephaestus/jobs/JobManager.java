@@ -13,6 +13,13 @@ import java.util.concurrent.CompletableFuture;
 public class JobManager {
 
     private final Map<String, HJob> jobs = new HashMap<>();
+    /**
+     * The job id of every character that was asked for, as stations, crafting and refining ask all the time.
+     * Empty for a character without a job. Only this class changes jobs. Guarded by itself.
+     */
+    private final Map<UUID, Optional<String>> characterJobIds = new HashMap<>();
+    /** Counts the changes, to notice an answer of the database that is older than one. */
+    private long jobChanges;
     private final JobDatabaseManager databaseManager;
     private final File configFile;
 
@@ -98,7 +105,9 @@ public class JobManager {
             return CompletableFuture.completedFuture(false);
         }
 
+        forgetCharacterJob(characterUuid);
         return databaseManager.setCharacterJob(characterUuid, jobId)
+                .whenComplete((v, throwable) -> forgetCharacterJob(characterUuid))
                 .thenApply(v -> true)
                 .exceptionally(throwable -> {
                     Hephaestus.log("Failed to set character job: " + throwable.getMessage());
@@ -107,12 +116,38 @@ public class JobManager {
     }
 
     public CompletableFuture<HJob> getCharacterJob(UUID characterUuid) {
-        return databaseManager.getCharacterJobId(characterUuid)
-                .thenApply(optionalJobId -> optionalJobId.map(jobs::get).orElse(null));
+        Optional<String> known;
+        long changesBefore;
+        synchronized (characterJobIds) {
+            known = characterJobIds.get(characterUuid);
+            changesBefore = jobChanges;
+        }
+        if (known != null) {
+            return CompletableFuture.completedFuture(known.map(jobs::get).orElse(null));
+        }
+        return databaseManager.getCharacterJobId(characterUuid).thenApply(optionalJobId -> {
+            synchronized (characterJobIds) {
+                // A job that was set or removed meanwhile is newer than this answer
+                if (jobChanges == changesBefore) {
+                    characterJobIds.put(characterUuid, optionalJobId);
+                }
+            }
+            return optionalJobId.map(jobs::get).orElse(null);
+        });
+    }
+
+    /** Called before and after a change, as the job can be asked for at any time in between. */
+    private void forgetCharacterJob(UUID characterUuid) {
+        synchronized (characterJobIds) {
+            jobChanges++;
+            characterJobIds.remove(characterUuid);
+        }
     }
 
     public CompletableFuture<Boolean> removeCharacterJob(UUID characterUuid) {
+        forgetCharacterJob(characterUuid);
         return databaseManager.removeCharacterJob(characterUuid)
+                .whenComplete((v, throwable) -> forgetCharacterJob(characterUuid))
                 .thenApply(v -> true)
                 .exceptionally(throwable -> {
                     Hephaestus.log("Failed to remove character job: " + throwable.getMessage());

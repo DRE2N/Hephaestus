@@ -10,6 +10,7 @@ import de.erethon.hephaestus.utils.UnknownOutcomeException;
 import de.erethon.tyche.EconomyService;
 import de.erethon.tyche.TychePlugin;
 import de.erethon.tyche.models.OwnerType;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -30,8 +31,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.logging.Level;
-
-import static java.awt.Color.gray;
 
 public class Grindstone {
 
@@ -56,6 +55,11 @@ public class Grindstone {
 
     private static final Map<UUID, Confirmation> waitingForConfirmation = new HashMap<>();
     private static final Set<UUID> paying = new HashSet<>();
+
+    /** An open question is of no use once the player has left, and would stay here for good. */
+    public static void forget(UUID playerId) {
+        waitingForConfirmation.remove(playerId);
+    }
 
 
     public Grindstone(final Smoker block) {
@@ -103,8 +107,9 @@ public class Grindstone {
         }
         // First click, ask for confirmation
         waitingForConfirmation.put(playerId, new Confirmation(item.clone(), System.currentTimeMillis() + CONFIRMATION_MILLIS));
-        player.sendRichMessage("<red>Are you sure you want to remove all orbs from this item? Right-click again to confirm.");
-        player.sendRichMessage("<gray>Cost: " + getPricePerOrb() + " per orb. Full refund: " + (int)(getFullRefundChance() * 100) + "%, Shard drop: " + (int)(getSuccessChance() * 100) + "%");
+        player.sendMessage(MenuStyle.message(player, "grindstone.confirm").color(MenuStyle.BAD_COLOR));
+        player.sendMessage(MenuStyle.message(player, "grindstone.cost", Component.text(getPricePerOrb()),
+                Component.text((int) (getFullRefundChance() * 100)), Component.text((int) (getSuccessChance() * 100))).color(MenuStyle.TEXT_COLOR));
     }
 
     private static List<HRolledUpgrade> orbs(HItemStack stack) {
@@ -119,7 +124,7 @@ public class Grindstone {
         }
         int orbs = orbs(stack).size();
         if (orbs == 0) {
-            player.sendRichMessage("<yellow>No orb upgrades found on this item.");
+            player.sendMessage(MenuStyle.message(player, "grindstone.no_orbs").color(MenuStyle.BAD_COLOR));
             return;
         }
         UUID playerId = player.getUniqueId();
@@ -147,17 +152,17 @@ public class Grindstone {
                 player.sendMessage(MenuStyle.message(player, "menu.unknown").color(MenuStyle.BAD_COLOR));
             } else if (error != null) {
                 plugin.getLogger().log(Level.WARNING, "Could not charge " + player.getName() + " for the grindstone", error);
-                player.sendRichMessage("<red>The payment failed. Nothing was removed.");
+                player.sendMessage(MenuStyle.message(player, "grindstone.payment_failed").color(MenuStyle.BAD_COLOR));
             } else if (!plugin.isEnabled()) {
                 // The server stops, nobody could pick up the orbs
                 refund(playerId, (long) paid * price);
             } else if (paid > 0 && (!player.isConnected() || !CharacterInventory.isReal(player)
                     || !player.getInventory().getItemInMainHand().equals(paidFor))) {
                 refund(playerId, (long) paid * price);
-                player.sendRichMessage("<red>Keep the item in your hand. You got your money back.");
+                player.sendMessage(MenuStyle.message(player, "grindstone.keep_in_hand").color(MenuStyle.BAD_COLOR));
             } else {
                 if (paid < orbs) {
-                    player.sendRichMessage("<red>You don't have enough money to remove more orbs");
+                    player.sendMessage(MenuStyle.message(player, "grindstone.no_money").color(MenuStyle.BAD_COLOR));
                 }
                 if (paid > 0) {
                     removeOrbs(player, paid, price);
@@ -247,7 +252,8 @@ public class Grindstone {
         // The orbs already lie in the world
         CharacterInventory.save(player);
 
-        player.sendRichMessage("<green>Removed " + orbsRemoved + " orb(s). Refunded: " + orbsRefunded + ", Shards: " + shardsDropped + ". Paid " + (orbsRemoved * pricePerOrb) + ".");
+        player.sendMessage(MenuStyle.message(player, "grindstone.removed", Component.text(orbsRemoved), Component.text(orbsRefunded),
+                Component.text(shardsDropped), Component.text(orbsRemoved * pricePerOrb)).color(MenuStyle.GOOD_COLOR));
     }
 
     private String getShardIdFromOrbId(String orbId) {

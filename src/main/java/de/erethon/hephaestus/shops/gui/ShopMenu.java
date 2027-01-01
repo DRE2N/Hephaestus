@@ -149,14 +149,23 @@ public final class ShopMenu extends PaintedMenu {
             long price = item.getBuyPrice() * amount;
             CompletableFuture<Boolean> paid = price <= 0 ? CompletableFuture.completedFuture(true)
                     : Payments.withdraw(id, price, "Bought " + amount + "x " + item.getItemId() + " from " + shop.getDisplayName(), plugin.getLogger());
-            trade(() -> "buys " + amount + "x " + item.getItemId() + " for " + price + " herone from the shop " + shop.getId(), paid.thenCompose(success -> !success || item.hasInfiniteStock() ? CompletableFuture.completedFuture(success)
-                    : plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount).handle((v, error) -> error)
-                    .thenCompose(error -> error == null ? CompletableFuture.completedFuture(true) : giveBack(id, price, error))), success -> {
+            CompletableFuture<Purchase> bought = paid.thenCompose(success -> {
+                if (!success) {
+                    return CompletableFuture.completedFuture(Purchase.NO_MONEY);
+                }
+                if (item.hasInfiniteStock()) {
+                    return CompletableFuture.completedFuture(Purchase.DONE);
+                }
+                return takeFromStock(id, item, amount, price);
+            });
+            trade(() -> "buys " + amount + "x " + item.getItemId() + " for " + price + " herone from the shop " + shop.getId(), bought, result -> {
                 TRADING.remove(id);
-                if (Boolean.TRUE.equals(success)) {
+                if (result != null && result.left() >= 0) {
+                    deny("sold_out", Component.text(result.left()));
+                } else if (result != null && result.paid()) {
                     handOut(goods(item, amount));
                     tell("bought", Component.text(amount), name(item), Component.text(price));
-                } else if (success != null) {
+                } else if (result != null) {
                     deny("no_money", Component.text(price));
                 }
                 refresh();
@@ -164,11 +173,36 @@ public final class ShopMenu extends PaintedMenu {
         }
     }
 
+    /** How a purchase ended. @param left what the stock still holds if that was too little, otherwise -1 */
+    private record Purchase(boolean paid, int left) {
+
+        private static final Purchase DONE = new Purchase(true, -1);
+        private static final Purchase NO_MONEY = new Purchase(false, -1);
+    }
+
+    /** Takes the paid goods out of the player's stock. If the stock is too low after all, the money goes back. */
+    private CompletableFuture<Purchase> takeFromStock(UUID id, Shop.ShopItem item, int amount, long price) {
+        CompletableFuture<Integer> left = plugin.getShopManager().decreasePlayerStock(id, shop.getId(), item.getItemId(), amount);
+        return left.handle((value, error) -> error).thenCompose(error -> {
+            if (error != null) {
+                return giveBack(id, price, error);
+            }
+            int rest = left.join();
+            if (rest < 0) {
+                return CompletableFuture.completedFuture(Purchase.DONE);
+            }
+            // The menu showed more than there was, for example one that was opened while another purchase was running
+            return refund(id, price).thenApply(done -> new Purchase(false, rest));
+        });
+    }
+
     /** Fails with the given error once the money is back. */
-    private CompletableFuture<Boolean> giveBack(UUID id, long price, Throwable error) {
-        CompletableFuture<?> refund = price <= 0 ? CompletableFuture.completedFuture(null)
-                : pay(id, price, "Refund from " + shop.getDisplayName());
-        return refund.thenCompose(done -> CompletableFuture.failedFuture(error));
+    private CompletableFuture<Purchase> giveBack(UUID id, long price, Throwable error) {
+        return refund(id, price).thenCompose(done -> CompletableFuture.failedFuture(error));
+    }
+
+    private CompletableFuture<?> refund(UUID id, long price) {
+        return price <= 0 ? CompletableFuture.completedFuture(null) : pay(id, price, "Refund from " + shop.getDisplayName());
     }
 
     private CompletableFuture<Boolean> pay(UUID id, long price, String reason) {

@@ -27,6 +27,7 @@ import de.erethon.hephaestus.jobs.crafting.gui.CraftingStationGUI;
 import de.erethon.hephaestus.jobs.crafting.gui.RecipeDiscoveryGUI;
 import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
 import de.erethon.hephaestus.jobs.crafting.commands.CraftingCommand;
+import de.erethon.hephaestus.listeners.CombatModeCommand;
 import de.erethon.hephaestus.listeners.CraftingListener;
 import de.erethon.hephaestus.listeners.EquipmentListener;
 import de.erethon.hephaestus.listeners.HListener;
@@ -147,6 +148,7 @@ public final class Hephaestus extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(itemListener, this);
         Bukkit.getPluginManager().registerEvents(blockLibrary, this);
         Bukkit.getPluginManager().registerEvents(equipmentListener, this);
+        Bukkit.getCommandMap().register("hephaestus", new CombatModeCommand(equipmentListener));
         Bukkit.getPluginManager().registerEvents(new StarterGearListener(this), this);
         itemLibrary.load();
         blockLibrary.loadSilkDrops(this);

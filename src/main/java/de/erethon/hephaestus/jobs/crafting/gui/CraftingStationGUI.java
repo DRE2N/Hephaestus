@@ -13,6 +13,7 @@ import de.erethon.hephaestus.jobs.crafting.PlayerCraftingProgress;
 import de.erethon.hephaestus.jobs.crafting.RecipeIngredient;
 import de.erethon.hephaestus.jobs.crafting.RecipeManager;
 import de.erethon.hephaestus.jobs.crafting.RecipeResult;
+import de.erethon.hephaestus.utils.CharacterInventory;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -346,7 +347,8 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         return inventory;
     }
 
-    @EventHandler
+    // A click that something else has cancelled, such as combat mode, must not start anything here
+    @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
         if (!event.getInventory().equals(inventory)) return;
 
@@ -562,6 +564,9 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     private void startCrafting() {
+        if (!carriesOwnItems()) {
+            return;
+        }
         if (selectedRecipe == null || !canCraftQuantity()) {
             tell(NamedTextColor.RED, "station.missing_ingredients");
             return;
@@ -798,6 +803,21 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
         int completedQuantity = craftQuantity; // Store the quantity that was crafted
         RecipeResult result = craftingResult; // Use the stored result
 
+        // The item can be gone after a reload during crafting. Closing gives the ingredients back.
+        ItemStack sample = createResultStack(result, 1);
+        if (sample == null || sample.getType().isAir()) {
+            plugin.getLogger().warning("Recipe '" + recipe.getId() + "' result item '" + result.getItemId() + "' cannot be created any more");
+            tell(NamedTextColor.RED, "station.recipe_error");
+            currentlyCrafting = null;
+            craftingResult = null;
+            if (isOpen()) {
+                player.closeInventory();
+            } else {
+                close();
+            }
+            return;
+        }
+
         usedIngredients.clear();
         giveResult(result, result.getAmount() * completedQuantity);
         playFinish(createResultDisplayItem(recipe, result, completedQuantity));
@@ -817,14 +837,14 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
                         // Calculate XP for the total quantity crafted
                         long recipeXp = IntStream.range(0, completedQuantity).mapToLong(i -> recipe.calculateExperience(craftCount + i)).sum();
 
-                        long totalXp = JobCharacterBridgeUtil.grantJobExperience(characterJob, recipeXp);
-
                         // Record the craft count increase
                         return progressManager.recordCraftMultiple(character.getCharacterID(), recipe.getId(), completedQuantity)
-                                .thenApply(newCount -> totalXp);
+                                .thenApply(newCount -> recipeXp);
                     })
-                    .thenAccept(totalXp -> {
+                    .thenAccept(recipeXp -> {
+                        // Granting reads the player and tells Hecate, which only the main thread may do
                         runSync(() -> {
+                            long totalXp = JobCharacterBridgeUtil.grantJobExperience(characterJob, recipeXp);
                             tell(NamedTextColor.GREEN, "station.finished", number(completedQuantity),
                                     Component.text(recipe.getDisplayName()), number(totalXp));
                             // Call event
@@ -883,10 +903,26 @@ public class CraftingStationGUI implements InventoryHolder, Listener {
     }
 
     public void open() {
+        if (!carriesOwnItems()) {
+            close();
+            return;
+        }
         player.openInventory(inventory);
         if (isOpen()) {
             ingredientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIngredients, 5L, 5L);
+        } else {
+            // Something refused the window, so no close event will ever unregister this menu
+            close();
         }
+    }
+
+    /** Combat mode and arenas put copies into the inventory. Ingredients taken from those would still be there afterwards. */
+    private boolean carriesOwnItems() {
+        if (CharacterInventory.isReal(player)) {
+            return true;
+        }
+        player.sendMessage(MenuStyle.message(player, "menu.not_own_items").color(MenuStyle.BAD_COLOR));
+        return false;
     }
 
     /** Items can also arrive while the menu is open, for example by picking them up. */

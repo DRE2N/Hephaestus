@@ -104,13 +104,22 @@ public final class MenuStyle {
 
     /** Gives the item to the player and drops what does not fit. */
     public static void give(Player player, ItemStack item) {
-        if (player.isDead() || !player.isConnected()) {
-            // The inventory is cleared after the menu closes, or was already saved
+        if (player.isDead()) {
+            // The inventory is cleared after the menu closes. This lies next to what the player dropped on death
             player.getWorld().dropItem(player.getLocation(), item);
             return;
         }
-        player.getInventory().addItem(item).values()
-                .forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
+        if (!player.isConnected()) {
+            // The inventory was already saved
+            dropOwned(player, item);
+            return;
+        }
+        player.getInventory().addItem(item).values().forEach(rest -> dropOwned(player, rest));
+    }
+
+    /** Nobody else can pick it up, so a full inventory in a crowd does not hand the item to a bystander. */
+    private static void dropOwned(Player player, ItemStack item) {
+        player.getWorld().dropItem(player.getLocation(), item, drop -> drop.setOwner(player.getUniqueId()));
     }
 
     private static String move(int pixels) {

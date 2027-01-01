@@ -310,6 +310,10 @@ public class RecipeDiscoveryGUI implements InventoryHolder, Listener {
 
     public void open() {
         player.openInventory(inventory);
+        if (!player.getOpenInventory().getTopInventory().equals(inventory)) {
+            // Something refused the window, so no close event will ever unregister this menu
+            close();
+        }
     }
 
     private void runSync(Runnable runnable) {

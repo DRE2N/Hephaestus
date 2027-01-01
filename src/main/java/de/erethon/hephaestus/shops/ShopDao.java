@@ -75,14 +75,16 @@ public interface ShopDao {
             @Bind("stock") int stock
     );
 
+    /** Only takes what is there. @return the number of changed rows, 0 if less than the amount is left */
     @SqlUpdate("""
         UPDATE shop_player_stock
         SET remaining_stock = remaining_stock - :amount
         WHERE player_uuid = :playerUuid 
         AND shop_id = :shopId 
         AND item_id = :itemId
+        AND remaining_stock >= :amount
         """)
-    void decreasePlayerStock(
+    int decreasePlayerStock(
             @Bind("playerUuid") UUID playerUuid,
             @Bind("shopId") String shopId,
             @Bind("itemId") String itemId,

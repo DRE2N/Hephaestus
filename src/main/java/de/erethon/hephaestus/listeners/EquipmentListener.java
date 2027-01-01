@@ -14,9 +14,12 @@ import de.erethon.hephaestus.accessories.AccessorySlot;
 import de.erethon.hephaestus.items.HItem;
 import de.erethon.hephaestus.items.HItemStack;
 import de.erethon.hephaestus.items.sets.EquipmentSet;
+import de.erethon.hephaestus.menu.MenuStyle;
 import de.erethon.papyrus.events.ItemModifierAddEvent;
 import de.erethon.spellbook.api.TraitData;
 import io.papermc.paper.datacomponent.DataComponentTypes;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import org.bukkit.Material;
@@ -32,10 +35,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemBreakEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MainHand;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -63,9 +68,9 @@ public class EquipmentListener implements Listener {
         }
         if (event.getSlotType() != InventoryType.SlotType.ARMOR) {
             if ((event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT)
-                    && !AccessorySlot.isAccessory(event.getCurrentItem())) {
+                    && wouldEquip(event) && !AccessorySlot.isAccessory(event.getCurrentItem())) {
                 if (!canUse(event.getCurrentItem(), player, hCharacter)) {
-                    sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
+                    sendMessageIfNotRecently(player, "cannot_equip");
                     event.setCancelled(true);
                 }
                 return;
@@ -80,10 +85,24 @@ public class EquipmentListener implements Listener {
             default -> null;
         };
         if (equipped != null && !equipped.isEmpty() && !canUse(equipped, player, hCharacter)) {
-            sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
+            sendMessageIfNotRecently(player, "cannot_equip");
             event.setCancelled(true);
             player.updateInventory();
         }
+    }
+
+    /**
+     * Whether a shift-click puts the item on. That only happens in the player's own inventory, with armor and
+     * with what goes into the off hand. In a chest or a menu the item is just moved, whoever may wear it.
+     */
+    private static boolean wouldEquip(InventoryClickEvent event) {
+        ItemStack item = event.getCurrentItem();
+        if (item == null || item.isEmpty() || event.getView().getTopInventory().getType() != InventoryType.CRAFTING
+                || !(event.getClickedInventory() instanceof PlayerInventory)) {
+            return false;
+        }
+        var equippable = CraftItemStack.unwrap(item).get(DataComponents.EQUIPPABLE);
+        return equippable != null && (equippable.slot().isArmor() || equippable.slot() == net.minecraft.world.entity.EquipmentSlot.OFFHAND);
     }
 
     // Right-clicking an armor item
@@ -108,7 +127,7 @@ public class EquipmentListener implements Listener {
             return;
         }
         if (!canUse(event.getItem(), player, hCharacter)) {
-            sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
+            sendMessageIfNotRecently(player, "cannot_equip");
             event.setCancelled(true);
             event.setUseItemInHand(Event.Result.DENY);
         }
@@ -187,7 +206,7 @@ public class EquipmentListener implements Listener {
             return;
         }
         if (!canUse(event.getItem(), player, hCharacter)) {
-            sendMessageIfNotRecently(player, "<red>You cannot equip this item!");
+            sendMessageIfNotRecently(player, "cannot_equip");
             event.setCancelled(true);
         }
     }
@@ -231,7 +250,7 @@ public class EquipmentListener implements Listener {
         int characterLevel = character.getLevel();
         int itemLevel = HItemStack.requiredLevel(item, CraftItemStack.unwrap(stack));
         if (itemLevel > characterLevel) {
-            sendMessageIfNotRecently(player, "<red>You need to be character level <gold>" + itemLevel + "</gold> to equip this item!");
+            sendMessageIfNotRecently(player, "level", Component.text(itemLevel, NamedTextColor.GOLD));
             Hints.show(player, Hint.ITEM_REQUIREMENT);
             return false;
         }
@@ -248,10 +267,15 @@ public class EquipmentListener implements Listener {
             return true; // Orbs are put into gear and never worn, so class and level do not matter for them
         }
         Set<String> itemTags = item.getTags();
-        Set<String> armorTags = hCharacter.getTraitline().getArmorTags();
+        Traitline traitline = hCharacter.getTraitline();
+        // Archetype and discipline only decide about gear. Food, potions and materials can have tags of their own.
+        if (traitline == null || itemTags == null || itemTags.stream().noneMatch(tag -> tag.startsWith("equipment."))) {
+            return canEquipLevel(player, item, stack, hCharacter);
+        }
+        Set<String> armorTags = traitline.getArmorTags();
         boolean canUse = itemTags == null || armorTags == null || itemTags.isEmpty() || armorTags.isEmpty();
         if (itemTags == null || armorTags == null) {
-            sendMessageIfNotRecently(player, "<red>You cannot use this item!");
+            sendMessageIfNotRecently(player, "cannot_use");
             return canUse;
         }
         if (itemTags.contains("equipment.armor")) {
@@ -281,7 +305,7 @@ public class EquipmentListener implements Listener {
             }
         }
         if (!canUse) {
-            sendMessageIfNotRecently(player, "<red>Your archetype or discipline cannot use this item!");
+            sendMessageIfNotRecently(player, "discipline");
             Hints.show(player, Hint.ITEM_REQUIREMENT);
         }
         return canEquipLevel(player, item, stack, hCharacter) && canUse;
@@ -295,37 +319,50 @@ public class EquipmentListener implements Listener {
 
     @EventHandler
     public void onModeSwitch(PlayerSwapHandItemsEvent event) {
-        Hecate hecate = Hecate.getInstance();
         // The OffHandItem is the item that WOULD BE in the offhand if the event is not cancelled. Thanks Spigot for great method naming!
-        HCharacter hCharacter = hecate.getDatabaseManager().getCurrentCharacter(event.getPlayer());
+        if (switchCombatMode(event.getPlayer(), event.getOffHandItem())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** The command for players without a key for swapping hands, with the same checks as the key. */
+    public void switchCombatMode(Player player) {
+        if (!switchCombatMode(player, player.getInventory().getItemInMainHand())) {
+            player.sendMessage(MenuStyle.message(player, "equipment.no_weapon").color(NamedTextColor.RED));
+        }
+    }
+
+    /**
+     * @param held the item in the main hand
+     * @return whether the item decided about combat mode, so the hands are not swapped
+     */
+    private boolean switchCombatMode(Player player, ItemStack held) {
+        HCharacter hCharacter = Hecate.getInstance().getDatabaseManager().getCurrentCharacter(player);
         if (hCharacter == null) {
-            return;
+            return false;
         }
         // Whatever is in the hand, the way out is always open
         if (hCharacter.isInCastMode()) {
             hCharacter.switchCastMode(CombatModeReason.HOTKEY, false);
-            event.setCancelled(true);
-            return;
+            return true;
         }
         // Admin mode, with any stick
-        if (event.getOffHandItem().getType() == Material.STICK && event.getPlayer().hasPermission("hecate.castmode.adminbypass")) {
+        if (held.getType() == Material.STICK && player.hasPermission("hecate.castmode.adminbypass")) {
             hCharacter.switchCastMode(CombatModeReason.HOTKEY, true);
-            event.setCancelled(true);
-            return;
+            return true;
         }
-        HItemStack offHandItem = HItemStack.getFromStack(event.getOffHandItem());
-        if (offHandItem == null || offHandItem.getItem() == null) {
-            return;
+        HItemStack heldItem = HItemStack.getFromStack(held);
+        if (heldItem == null || heldItem.getItem() == null) {
+            return false;
         }
-        if (!canUse(event.getOffHandItem(), event.getPlayer(), hCharacter)) {
-            event.setCancelled(true);
-            return;
+        if (!canUse(held, player, hCharacter)) {
+            return true;
         }
-        if (!Collections.disjoint(offHandItem.getItem().getTags(), hCharacter.getTraitline().getWeaponTags())) {
+        if (isWeaponFor(held, hCharacter)) {
             hCharacter.switchCastMode(CombatModeReason.HOTKEY, true);
-            event.setCancelled(true);
-            return;
+            return true;
         }
+        return false;
     }
 
     @EventHandler
@@ -346,7 +383,7 @@ public class EquipmentListener implements Listener {
     }
 
     // Some of these events are rather spammy, so we limit how often we send messages
-    private void sendMessageIfNotRecently(Player player, String message) {
+    private void sendMessageIfNotRecently(Player player, String key, Component... arguments) {
         int currentTick = plugin.getServer().getCurrentTick();
         UUID playerId = player.getUniqueId();
         if (lastMessageTicks.containsKey(playerId)) {
@@ -355,8 +392,13 @@ public class EquipmentListener implements Listener {
                 return;
             }
         }
-        player.sendRichMessage(message);
+        player.sendMessage(MenuStyle.message(player, "equipment." + key, arguments).color(NamedTextColor.RED));
         lastMessageTicks.put(playerId, currentTick);
+    }
+
+    @EventHandler
+    private void onQuit(PlayerQuitEvent event) {
+        lastMessageTicks.remove(event.getPlayer().getUniqueId());
     }
 
 
