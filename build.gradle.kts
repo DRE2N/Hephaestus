@@ -40,6 +40,7 @@ dependencies {
     paperweight.devBundle("de.erethon.papyrus", papyrusVersion) { isChanging = true}
     compileOnly("de.erethon.hecate:Hecate:1.3-SNAPSHOT")
     compileOnly("de.erethon.tyche:Tyche:1.0-SNAPSHOT")
+    compileOnly("de.erethon.aergia:Aergia:1.0.2-SNAPSHOT") { isTransitive = false }
     compileOnly("de.erethon.questsxl:QuestsXL:1.0.6-SNAPSHOT")
     testImplementation("de.erethon.tyche:Tyche:1.0-SNAPSHOT") { isTransitive = false }
     testImplementation(platform("org.junit:junit-bom:5.11.4"))

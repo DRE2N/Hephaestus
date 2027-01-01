@@ -13,6 +13,10 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    Aergia:
+      load: BEFORE
+      required: false
+      join-classpath: true
     Tyche:
       load: BEFORE
       required: false

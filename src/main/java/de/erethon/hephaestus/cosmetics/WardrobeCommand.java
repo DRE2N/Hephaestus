@@ -20,7 +20,7 @@ final class WardrobeCommand extends Command {
     WardrobeCommand(CosmeticWardrobe wardrobe) {
         super("wardrobe");
         this.wardrobe = wardrobe;
-        setDescription("Preview and change held-item appearances");
+        setDescription("Preview, buy and change held-item appearances and titles");
     }
 
     @Override
@@ -39,7 +39,9 @@ final class WardrobeCommand extends Command {
             } else if (args.length == 2 && action.equals("apply")) {
                 wardrobe.apply(player, args[1], null);
             } else if (args.length == 1 && action.equals("reset")) {
-                wardrobe.reset(player);
+                wardrobe.reset(player, CosmeticWardrobe.Type.LOOK);
+            } else if (args.length == 1 && action.equals("titles")) {
+                wardrobe.showTitles(player);
             } else if (args.length <= 1 && action.equals("list")) {
                 wardrobe.show(player);
             } else {
@@ -74,7 +76,7 @@ final class WardrobeCommand extends Command {
     public @NotNull List<String> tabComplete(@NotNull CommandSender sender, @NotNull String alias, String @NotNull [] args) {
         boolean console = sender instanceof ConsoleCommandSender;
         if (args.length == 1) {
-            List<String> actions = console ? List.of("grant", "revoke") : List.of("list", "preview", "apply", "reset");
+            List<String> actions = console ? List.of("grant", "revoke") : List.of("list", "titles", "preview", "apply", "reset");
             return matching(actions, args[0]);
         }
         if (!console && args.length == 2 && (args[0].equals("preview") || args[0].equals("apply"))
