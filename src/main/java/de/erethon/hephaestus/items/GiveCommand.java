@@ -7,6 +7,7 @@ import de.erethon.hecate.data.HCharacter;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.auctionhouse.AuctionGoods;
 import de.erethon.hephaestus.jobs.JobCharacterBridgeUtil;
+import de.erethon.hephaestus.jobs.crafting.RecipeManager;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import org.bukkit.NamespacedKey;
@@ -49,7 +50,7 @@ public final class GiveCommand {
                 ? item.createStack(1, ctx.getArgument("level", Integer.class), has(given, Given.SOCKETS) ? ctx.getArgument("socketPattern", String.class) : null,
                         rarity == null ? HRarity.COMMON : rarity)
                 : atLevelOf(player, item);
-        if (!has(given, Given.SOCKETS)) addSockets(stack);
+        if (!has(given, Given.SOCKETS)) addSockets(library, stack);
         ItemStack result = stack.getBukkitStack();
         int count = has(given, Given.COUNT) ? Math.min(result.getMaxStackSize(), ctx.getArgument("count", Integer.class)) : 1;
         result.setAmount(count);
@@ -73,11 +74,16 @@ public final class GiveCommand {
         return stack;
     }
 
-    private static void addSockets(HItemStack stack) {
+    private static void addSockets(HItemLibrary library, HItemStack stack) {
         if (stack.hasSockets()) return;
         HItem item = stack.getItem();
         @Nullable String pattern = item.closestSocketPattern(stack.getRarity(), stack.getItemLevel());
-        if (pattern == null) pattern = Hephaestus.INSTANCE.getRecipeManager().getSocketPattern(item.getKey().toString(), stack.getItemLevel());
+        RecipeManager recipes = Hephaestus.INSTANCE.getRecipeManager();
+        if (pattern == null) pattern = recipes.getSocketPattern(item.getKey().toString(), stack.getItemLevel());
+        // Gear that nobody can craft yet gets the slots of its kind
+        if (pattern == null && !item.getTags().isEmpty()) {
+            pattern = recipes.getSocketPattern(id -> library.get(id) instanceof HItem other && other.getTags().equals(item.getTags()), stack.getItemLevel());
+        }
         if (pattern == null) return;
         stack.applySocketPattern(pattern);
         stack.setMaxUpgrades(stack.getSockets().size());

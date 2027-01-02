@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class RecipeManager {
@@ -181,6 +182,17 @@ public class RecipeManager {
     public @Nullable String getSocketPattern(String itemId, int level) {
         TreeMap<Integer, String> byLevel = socketPatterns.get(itemId);
         if (byLevel == null) return null;
+        Map.Entry<Integer, String> closest = byLevel.floorEntry(level);
+        return closest == null ? byLevel.firstEntry().getValue() : closest.getValue();
+    }
+
+    /** @return the most orb slots any of these items gets when it is crafted at the closest level, or null if none of them gets any */
+    public @Nullable String getSocketPattern(Predicate<String> itemIds, int level) {
+        TreeMap<Integer, String> byLevel = new TreeMap<>();
+        socketPatterns.forEach((id, patterns) -> {
+            if (itemIds.test(id)) patterns.forEach((at, pattern) -> byLevel.merge(at, pattern, (a, b) -> b.length() > a.length() ? b : a));
+        });
+        if (byLevel.isEmpty()) return null;
         Map.Entry<Integer, String> closest = byLevel.floorEntry(level);
         return closest == null ? byLevel.firstEntry().getValue() : closest.getValue();
     }
