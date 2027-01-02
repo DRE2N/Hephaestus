@@ -4,6 +4,7 @@ import de.erethon.hephaestus.items.HRarity;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,6 +50,10 @@ public class ResultModifier {
                 modifier.getRarity(),
                 modifier.getSocketPattern()
         );
+    }
+
+    List<RecipeResult> allResults() {
+        return tierModifiers.keySet().stream().map(this::calculateResult).toList();
     }
 
     private TierModifier selectModifier(int tier) {

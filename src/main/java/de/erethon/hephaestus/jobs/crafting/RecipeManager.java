@@ -5,22 +5,27 @@ import de.erethon.hephaestus.items.Materials;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public class RecipeManager {
 
     // Job ID to its recipes by ID. Several jobs may have a recipe with the same ID.
     private final Map<String, Map<String, JobRecipe>> recipesByJob = new LinkedHashMap<>();
+    /** Item ID to item level to orb slots, also of recipes that are hidden. */
+    private final Map<String, TreeMap<Integer, String>> socketPatterns = new HashMap<>();
     private final File recipesDirectory;
 
     public RecipeManager(File recipesDirectory) {
@@ -35,6 +40,7 @@ public class RecipeManager {
         }
 
         recipesByJob.clear();
+        socketPatterns.clear();
 
         List<File> recipeFiles = findAllYmlFiles(recipesDirectory);
 
@@ -47,6 +53,13 @@ public class RecipeManager {
         for (File file : recipeFiles) {
             int loaded = loadRecipesFromFile(file);
             totalLoaded += loaded;
+        }
+
+        for (JobRecipe recipe : getAllRecipes()) {
+            for (RecipeResult made : recipe.allResults()) {
+                if (made.getItemId() == null || made.getSocketPattern() == null || made.getSocketPattern().isBlank()) continue;
+                socketPatterns.computeIfAbsent(made.getItemId(), id -> new TreeMap<>()).putIfAbsent(made.getItemLevel(), made.getSocketPattern());
+            }
         }
 
         int hidden = totalLoaded - hideUnobtainable(recipesByJob, Materials.current().unobtainable());
@@ -163,6 +176,14 @@ public class RecipeManager {
         return loadedCount;
     }
 
+
+    /** @return the orb slots of the item when it is crafted at this level, or at the closest one, or null if it gets none */
+    public @Nullable String getSocketPattern(String itemId, int level) {
+        TreeMap<Integer, String> byLevel = socketPatterns.get(itemId);
+        if (byLevel == null) return null;
+        Map.Entry<Integer, String> closest = byLevel.floorEntry(level);
+        return closest == null ? byLevel.firstEntry().getValue() : closest.getValue();
+    }
 
     public JobRecipe getRecipe(String jobId, String recipeId) {
         return recipesByJob.getOrDefault(jobId, Map.of()).get(recipeId);

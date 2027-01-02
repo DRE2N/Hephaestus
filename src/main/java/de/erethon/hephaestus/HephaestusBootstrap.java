@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import de.erethon.hephaestus.cosmetics.WardrobePack;
+import de.erethon.hephaestus.items.GiveCommand;
 import de.erethon.hephaestus.items.Grindstone;
 import de.erethon.hephaestus.items.HItemLibrary;
 import de.erethon.hephaestus.items.HItemStack;
@@ -14,7 +15,6 @@ import de.erethon.hephaestus.repair.RepairStation;
 import de.erethon.hephaestus.utils.HUpgradeResult;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
-import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import io.papermc.paper.plugin.bootstrap.BootstrapContext;
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap;
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext;
@@ -137,115 +137,39 @@ public class HephaestusBootstrap implements PluginBootstrap {
 
 
                     commands.register(Commands.literal("give")
-                        .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                .executes(ctx -> {
-                                    Player player = (Player) ctx.getSource().getSender();
-                                    NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                    itemLibrary.runIfPresent(key, item -> player.getInventory().addItem(item.rollRandomStack().getBukkitStack()));
-                                    player.sendRichMessage("<green>Gave item <gray>" + key.toString() + "<green>.");
-                                    return Command.SINGLE_SUCCESS;
-                                })
-                                .then(Commands.argument("player", ArgumentTypes.player())
-                                        .executes(ctx -> {
-                                            Player targetPlayer = ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
-                                            NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                            itemLibrary.runIfPresent(key, item -> targetPlayer.getInventory().addItem(item.rollRandomStack().getBukkitStack()));
-                                            ctx.getSource().getSender().sendRichMessage("<green>Gave item <gray>" + key.toString() + "<green> to " + targetPlayer.getName() + ".");
-                                            return Command.SINGLE_SUCCESS;
-                                        })
-                                        .then(Commands.argument("count", IntegerArgumentType.integer())
-                                                .executes(ctx -> {
-                                                    Player targetPlayer = ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
-                                                    NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                                    int count = ctx.getArgument("count", Integer.class);
-                                                    itemLibrary.runIfPresent(key, item -> {
-                                                        ItemStack stack = item.rollRandomStack().getBukkitStack();
-                                                        stack.setAmount(Math.min(stack.getMaxStackSize(), count));
-                                                        targetPlayer.getInventory().addItem(stack);
-                                                    });
-                                                    ctx.getSource().getSender().sendRichMessage(String.format("<green>Gave %d of item <gray>%s <green>to %s.", count, key.toString(), targetPlayer.getName()));
-                                                    return Command.SINGLE_SUCCESS;
-                                                })
-                                                .then(Commands.argument("level", IntegerArgumentType.integer(0))
-                                                        .executes(ctx -> {
-                                                            Player targetPlayer = ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
-                                                            NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                                            int count = ctx.getArgument("count", Integer.class);
-                                                            int level = ctx.getArgument("level", Integer.class);
-                                                            itemLibrary.runIfPresent(key, item -> {
-                                                                ItemStack stack = item.createStack(1, level).getBukkitStack();
-                                                                stack.setAmount(Math.min(stack.getMaxStackSize(), count));
-                                                                targetPlayer.getInventory().addItem(stack);
-                                                            });
-                                                            ctx.getSource().getSender().sendRichMessage(String.format("<green>Gave %d of item <gray>%s <green>(level %d) to %s.", count, key.toString(), level, targetPlayer.getName()));
-                                                            return Command.SINGLE_SUCCESS;
-                                                        })
-                                                        .then(Commands.argument("rarity", StringArgumentType.word())
-                                                                .executes(ctx -> {
-                                                                    Player targetPlayer = ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
-                                                                    NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                                                    int count = ctx.getArgument("count", Integer.class);
-                                                                    int level = ctx.getArgument("level", Integer.class);
-                                                                    String rarityStr = ctx.getArgument("rarity", String.class).toUpperCase();
-                                                                    HRarity rarity;
-                                                                    try {
-                                                                        rarity = HRarity.valueOf(rarityStr);
-                                                                    } catch (IllegalArgumentException ex) {
-                                                                        ctx.getSource().getSender().sendRichMessage("<red>Invalid rarity: " + rarityStr);
-                                                                        return -1;
-                                                                    }
-                                                                    itemLibrary.runIfPresent(key, item -> {
-                                                                        ItemStack stack = item.createStack(1, level, null, rarity).getBukkitStack();
-                                                                        stack.setAmount(Math.min(stack.getMaxStackSize(), count));
-                                                                        targetPlayer.getInventory().addItem(stack);
-                                                                    });
-                                                                    ctx.getSource().getSender().sendRichMessage(String.format("<green>Gave %d of item <gray>%s <green>(level %d, rarity %s) to %s.", count, key.toString(), level, rarityStr, targetPlayer.getName()));
-                                                                    return Command.SINGLE_SUCCESS;
-                                                                })
-                                                                .then(Commands.argument("socketPattern", StringArgumentType.word())
-                                                                        .executes(ctx -> {
-                                                                            Player targetPlayer = ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
-                                                                            NamespacedKey key = ctx.getArgument("key", NamespacedKey.class);
-                                                                            int count = ctx.getArgument("count", Integer.class);
-                                                                            int level = ctx.getArgument("level", Integer.class);
-                                                                            String rarityStr = ctx.getArgument("rarity", String.class).toUpperCase();
-                                                                            String socketPattern = ctx.getArgument("socketPattern", String.class);
-                                                                            HRarity rarity;
-                                                                            try {
-                                                                                rarity = HRarity.valueOf(rarityStr);
-                                                                            } catch (IllegalArgumentException ex2) {
-                                                                                ctx.getSource().getSender().sendRichMessage("<red>Invalid rarity: " + rarityStr);
-                                                                                return -1;
-                                                                            }
-                                                                            itemLibrary.runIfPresent(key, item -> {
-                                                                                ItemStack stack = item.createStack(1, level, socketPattern, rarity).getBukkitStack();
-                                                                                stack.setAmount(Math.min(stack.getMaxStackSize(), count));
-                                                                                targetPlayer.getInventory().addItem(stack);
-                                                                            });
-                                                                            ctx.getSource().getSender().sendRichMessage(String.format("<green>Gave %d of item <gray>%s <green>(level %d, rarity %s, sockets %s) to %s.", count, key.toString(), level, rarityStr, socketPattern, targetPlayer.getName()));
-                                                                            return Command.SINGLE_SUCCESS;
-                                                                        })
-                                                                )
-                                                                .suggests((ctx, builder) -> {
-                                                                    for (HRarity rarity : HRarity.values()) {
-                                                                        builder.suggest(rarity.name());
-                                                                    }
-                                                                    return builder.buildFuture();
-                                                                })
-                                                        )
-                                                )
-                                        )
-                                )
-                                .suggests((ctx, builder) -> {
-                                    String input = builder.getRemaining().toLowerCase();
-                                    itemLibrary.getKeys().forEach(key -> {
-                                        String keyString = key.toString();
-                                        if (keyString.toLowerCase().startsWith(input)) {
-                                            builder.suggest(keyString);
-                                        }
-                                    });
-                                    return builder.buildFuture();
-                                })
+                    .then(Commands.argument("key", ArgumentTypes.namespacedKey())
+                            .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.KEY))
+                            .then(Commands.argument("player", ArgumentTypes.player())
+                                    .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.PLAYER))
+                                    .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                            .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.COUNT))
+                                            .then(Commands.argument("level", IntegerArgumentType.integer(0))
+                                                    .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.LEVEL))
+                                                    .then(Commands.argument("rarity", StringArgumentType.word())
+                                                            .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.RARITY))
+                                                            .then(Commands.argument("socketPattern", StringArgumentType.word())
+                                                                    .executes(ctx -> GiveCommand.run(itemLibrary, ctx, GiveCommand.Given.SOCKETS))
+                                                            )
+                                                            .suggests((ctx, builder) -> {
+                                                                for (HRarity rarity : HRarity.values()) {
+                                                                    builder.suggest(rarity.name());
+                                                                }
+                                                                return builder.buildFuture();
+                                                            })
+                                                    )
+                                            )
+                                    )
+                            )
+                            .suggests((ctx, builder) -> {
+                                String input = builder.getRemaining().toLowerCase();
+                                itemLibrary.getKeys().forEach(key -> {
+                                    String keyString = key.toString();
+                                    if (keyString.toLowerCase().startsWith(input)) {
+                                        builder.suggest(keyString);
+                                    }
+                                });
+                                return builder.buildFuture();
+                            })
                                 .requires(s -> s.getSender().hasPermission("hephaestus.give")))
                     .build(), "Give an item to a player.", List.of("i", "g"));
 

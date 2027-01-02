@@ -56,13 +56,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 public class HItem {
 
@@ -1077,6 +1080,29 @@ public class HItem {
         DataComponentPatch sanitized = original.forget(type -> type == DataComponents.CUSTOM_DATA || type == DataComponents.DAMAGE);
         plugin.getLogger().fine("Stripped CUSTOM_DATA and DAMAGE from patch for " + key);
         return sanitized;
+    }
+
+    /**
+     * Like the pattern a drop gets, but if none is configured for the rarity and level, the closest one counts.
+     *
+     * @return null if no pattern is configured at all
+     */
+    @Nullable String closestSocketPattern(HRarity rarity, int level) {
+        return socketPatternWeights.entrySet().stream()
+                .sorted(Comparator.comparing((Map.Entry<HRarity, ?> entry) -> entry.getKey().compareTo(rarity) > 0)
+                        .thenComparing(entry -> Math.abs(entry.getKey().ordinal() - rarity.ordinal())))
+                .map(entry -> {
+                    TreeMap<Integer, Map<String, Integer>> byLevel = new TreeMap<>(entry.getValue());
+                    byLevel.values().removeIf(Map::isEmpty);
+                    if (byLevel.isEmpty()) return null;
+                    Map.Entry<Integer, Map<String, Integer>> closest = byLevel.floorEntry(level);
+                    return HRandom.selectWeightedRandomValue((closest == null ? byLevel.firstEntry() : closest).getValue());
+                })
+                .filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    boolean hasLevels() {
+        return !levelWeights.isEmpty();
     }
 
     private void applyRandomSocketPattern(HItemStack stack, int level) {

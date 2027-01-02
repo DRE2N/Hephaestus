@@ -151,6 +151,11 @@ public class JobRecipe {
     }
 
     /** Every item that this recipe can make. */
+    /** What every tier makes, whether its materials can be had or not. */
+    List<RecipeResult> allResults() {
+        return hasDynamicResult() ? resultModifier.allResults() : List.of(result);
+    }
+
     Set<String> possibleResults() {
         if (!hasDynamicResult()) {
             return Set.of(result.getItemId());
