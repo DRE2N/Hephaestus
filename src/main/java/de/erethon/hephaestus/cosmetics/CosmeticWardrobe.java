@@ -8,6 +8,7 @@ import de.erethon.hecate.events.PlayerSelectedCharacterEvent;
 import de.erethon.hephaestus.Hephaestus;
 import de.erethon.hephaestus.utils.Payments;
 import de.erethon.hephaestus.utils.UnknownOutcomeException;
+import de.erethon.spellbook.spells.vfx.HeldWeapon;
 import io.netty.channel.Channel;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -107,6 +108,7 @@ public final class CosmeticWardrobe implements Listener {
     }
 
     public void enable() {
+        HeldWeapon.setAppearance(this::withAppearance);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getCommandMap().register("hephaestus", new WardrobeCommand(this));
         plugin.getServer().getOnlinePlayers().forEach(this::connect);
@@ -115,7 +117,14 @@ public final class CosmeticWardrobe implements Listener {
         }
     }
 
+    /** The item as others see it in the hand of the player. Changes nothing in the inventory. */
+    private ItemStack withAppearance(Player holder, ItemStack item) {
+        CosmeticDefinition cosmetic = active.get(holder.getEntityId());
+        return cosmetic == null ? item : CraftItemStack.asBukkitCopy(cosmetic.render(CraftItemStack.asNMSCopy(item)));
+    }
+
     public void close() {
+        HeldWeapon.setAppearance(null);
         if (plugin.getServer().getPluginManager().isPluginEnabled("Aergia")) {
             TitlePlaceholder.unregister();
         }

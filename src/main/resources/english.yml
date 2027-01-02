@@ -275,6 +275,8 @@ attribute:
     name: "Critical Chance"
   attack_speed:
     name: "Attack Speed"
+  entity_interaction_range:
+    name: "Reach"
   stat_healingpower:
     name: "Healing Power"
   stat_energy_regen:

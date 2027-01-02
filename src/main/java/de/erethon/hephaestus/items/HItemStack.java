@@ -53,6 +53,8 @@ public class HItemStack {
 
     /** Multiplies the power of whoever holds the weapon. 100 changes nothing. */
     public static final String WEAPON_STRENGTH = "hephaestus:weapon_strength";
+    /** What makes a kind of weapon. A smith cannot improve it, and it only counts for the weapon in the main hand. */
+    private static final Set<String> HANDLING = Set.of("minecraft:attack_speed", "minecraft:entity_interaction_range");
     private static final List<Identifier> POWER = List.of(Identifier.withDefaultNamespace("advantage_physical"),
             Identifier.withDefaultNamespace("advantage_magical"));
 
@@ -239,7 +241,7 @@ public class HItemStack {
     public Map<String, Double> getBaseAttributes() {
         double factor = Hephaestus.INSTANCE.getRefining().config().factor(reinforcement);
         Map<String, Double> values = new TreeMap<>();
-        rolledBaseAttributes.forEach((key, value) -> values.put(key, value * factor));
+        rolledBaseAttributes.forEach((key, value) -> values.put(key, HANDLING.contains(key) ? value : value * factor));
         return values;
     }
 
@@ -918,7 +920,7 @@ public class HItemStack {
                     continue;
                 }
                 AttributeModifier modifier = new AttributeModifier(modifierId, entry.getValue(), AttributeModifier.Operation.ADD_VALUE);
-                builder.add(holderOpt.get(), modifier, slots);
+                builder.add(holderOpt.get(), modifier, HANDLING.contains(entry.getKey()) ? EquipmentSlotGroup.MAINHAND : slots);
             } catch (Exception ignored) {
             }
         }
